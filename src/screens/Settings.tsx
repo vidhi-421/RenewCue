@@ -71,6 +71,7 @@ export function SettingsScreen({ section }: { section?: string }) {
 
   const setChannel = (k: keyof Settings['channels'], v: boolean) => {
     if (k === 'whatsapp' && v && !settings.phone?.verified) {
+      if (!settings.demoProfile) return toast('WhatsApp verification is unavailable until setup is complete.', 'neutral')
       setWaSetup(true)
       return
     }
@@ -86,7 +87,7 @@ export function SettingsScreen({ section }: { section?: string }) {
 
   return (
     <>
-      <PageHeader title="Settings" sub={`Signed in as ${settings.email || 'riya.sharma@example.in'}`} />
+      <PageHeader title="Settings" sub={`Signed in as ${settings.email}`} />
 
       <Section id="profile" title="Profile" intro="Your name, language and timezone appear in every reminder.">
         <div className="grid gap-4">
@@ -179,7 +180,7 @@ export function SettingsScreen({ section }: { section?: string }) {
                       {maskPhone(settings.phone)} · {settings.demoProfile ? 'demo profile, pre-verified' : 'verified'}{!settings.channels.whatsapp && ' · off'}
                     </span>
                   ) : (
-                    'Off. Set up with your mobile number and a code.'
+                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. WhatsApp verification is not available yet.'
                   )
                 }
               />
@@ -232,7 +233,7 @@ export function SettingsScreen({ section }: { section?: string }) {
           {settings.mailbox.connected ? (
             <Button onClick={() => setDisconnectOpen(true)}>Disconnect</Button>
           ) : (
-            <Button onClick={() => setConnectOpen(true)}>Connect test account</Button>
+            <Button disabled={!settings.demoProfile} onClick={() => setConnectOpen(true)}>Connect test account</Button>
           )}
         </div>
         <p className="mt-3 text-support text-muted">Disconnecting stops future imports. Services you already track stay, with their dates and history.</p>
@@ -257,16 +258,16 @@ export function SettingsScreen({ section }: { section?: string }) {
           <Button icon={<IconLogout size={18} />} onClick={signOut}>
             Sign out
           </Button>
-          <Button variant="quiet" className="text-error hover:bg-error-bg" icon={<IconTrash size={18} />} onClick={() => (setDeleteAck(false), setDeleteOpen(true))}>
+          {settings.demoProfile && <Button variant="quiet" className="text-error hover:bg-error-bg" icon={<IconTrash size={18} />} onClick={() => (setDeleteAck(false), setDeleteOpen(true))}>
             Delete account
-          </Button>
+          </Button>}
         </div>
       </Section>
 
-      <section className="border-t border-line py-6 lg:hidden" aria-label="Prototype tools">
+      {settings.demoProfile && <section className="border-t border-line py-6 lg:hidden" aria-label="Prototype tools">
         <p className="mb-1 text-caption font-semibold uppercase tracking-[0.08em] text-faint">Prototype</p>
         <PrototypeLinks onFirst={goLanding} onComponents={() => navigate({ name: 'components' })} onReset={resetSample} />
-      </section>
+      </section>}
 
       {/* Sticky save bar for the preference draft */}
       <div

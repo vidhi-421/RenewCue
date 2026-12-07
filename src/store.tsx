@@ -1,3 +1,7 @@
+import { useEffect } from "react";
+import { getSupabase } from "./lib/supabase";
+import { completeProfile, loadAccount } from "./lib/services/account";
+
 import {
   createContext,
   useCallback,
@@ -8,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { DESIGN_NOTES_REVIEW, NEW_SETTINGS, SAMPLE_SERVICES, SAMPLE_SETTINGS } from "./lib/data";
-import { TODAY } from "./lib/dates";
+import { TODAY, TIMEZONES, setAccountClock } from "./lib/dates";
 import type { DateVal, EmailReview, Language, LeadDays, Service, Settings } from "./lib/types";
 
 export type Route =
@@ -25,7 +29,7 @@ export type Sheet =
   | { kind: "add"; tab: "manual" | "import"; prefillName?: string }
   | { kind: "edit"; id: string }
   | null;
-export type Phase = "landing" | "signin" | "onboarding" | "app";
+export type Phase = "loading" | "failed" | "recovery" | "landing" | "signin" | "onboarding" | "app";
 export type Toast = { id: number; text: string; tone: "success" | "neutral" };
 
 type State = {
@@ -55,8 +59,19 @@ export const event = (text: string) => ({ id: hid(), at: TODAY, text });
 
 const LIST_ROUTES = new Set(["dashboard", "upcoming", "services"]);
 
+function emptyState(phase: Phase): State {
+  return { phase, route: { name: "dashboard" }, services: [], reviews: [], cue: null,
+    sheet: null, settings: structuredClone(NEW_SETTINGS) };
+}
+
+const callbackParams = new URLSearchParams(window.location.hash.slice(1));
+const expiredLink = callbackParams.has("error") || new URLSearchParams(location.search).has("error");
+
 function useStoreValue() {
-  const [state, setState] = useState<State>(() => ({ ...demoState(), phase: "landing" }));
+  const [state, setState] = useState<State>(() => emptyState("loading"));
+  const [authError, setAuthError] = useState(expiredLink ? "This email link is invalid or expired. Request another link." : "");
+  const owner = useRef<string | null>(null);
+  const version = useRef(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastSeq = useRef(0);
   const scrolls = useRef<Record<string, number>>({});
@@ -228,39 +243,111 @@ function useStoreValue() {
     }));
   }, []);
 
+  useEffect(() => {
+    const auth = getSupabase().auth;
+    let timer: number | undefined;
+    const { data } = auth.onAuthStateChange((event, session) => {
+      const id = session?.user.id;
+      if (id && owner.current === id && event !== "PASSWORD_RECOVERY") return;
+      const request = ++version.current;
+      clearTimeout(timer);
+      owner.current = id ?? null;
+      scrolls.current = {};
+      setToasts([]);
+      setAuthError(expiredLink && event === "INITIAL_SESSION" ? "This email link is invalid or expired. Request another link." : "");
+      if (!id) {
+        sessionStorage.removeItem("renewcue-recovery");
+        setState(emptyState(expiredLink && event === "INITIAL_SESSION" ? "signin" : "landing"));
+        return;
+      }
+      if (event === "PASSWORD_RECOVERY" || callbackParams.get("type") === "recovery") {
+        sessionStorage.setItem("renewcue-recovery", id);
+        callbackParams.delete("type");
+      }
+      if (sessionStorage.getItem("renewcue-recovery") === id) {
+        setState(emptyState("recovery"));
+        return;
+      }
+      setState(emptyState("loading"));
+      // Supabase holds the auth lock while dispatching the event.
+      timer = window.setTimeout(async () => {
+        try {
+          const { user, profile, preferences } = await loadAccount();
+          if (request !== version.current || user.id !== id) return;
+          const next = emptyState(profile?.onboarding_completed ? "app" : "onboarding");
+          const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          next.settings.email = user.email ?? "";
+          next.settings.name = profile?.full_name ?? "";
+          next.settings.timezone = profile?.timezone ?? (TIMEZONES[detected] ? detected : "Asia/Kolkata");
+          if (preferences) {
+            next.settings.language = preferences.language === "hinglish" ? "hinglish" : "english";
+            const days = preferences.lead_days;
+            next.settings.defaultLead = days === 3 || days === 7 ? days : 1;
+            next.settings.channels = { email: preferences.email_enabled, inApp: preferences.in_app_enabled, whatsapp: false };
+          }
+          setAccountClock(next.settings.timezone);
+          setState(next);
+        } catch {
+          if (request === version.current) setState(emptyState("failed"));
+        }
+      }, 0);
+    });
+    return () => {
+      version.current++;
+      owner.current = null;
+      clearTimeout(timer);
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (state.phase !== "app" || state.settings.demoProfile) return;
+    const refresh = () => {
+      if (!owner.current) return;
+      setAccountClock(state.settings.timezone);
+      setState(previous => ({ ...previous }));
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    return () => window.clearInterval(timer);
+  }, [state.phase, state.settings.demoProfile, state.settings.timezone]);
+
+  const goLanding = useCallback(() => {
+    if (!owner.current) setState(emptyState("landing"));
+    window.scrollTo({ top: 0 });
+  }, []);
+  const signOut = useCallback(async () => {
+    if (!owner.current) return goLanding();
+    setState(emptyState("loading"));
+    try {
+      const { error } = await getSupabase().auth.signOut({ scope: "local" });
+      if (error) throw error;
+    } catch {
+      setAuthError("Sign out failed. Check your connection and retry.");
+      setState(emptyState("failed"));
+    }
+  }, [goLanding]);
   const startDemo = useCallback(() => {
+    if (owner.current) return;
     scrolls.current = {};
+    setAccountClock();
     setState(demoState());
     window.scrollTo({ top: 0 });
   }, []);
-  const goLanding = useCallback(() => {
-    setState((s) => ({ ...s, phase: "landing", cue: null, sheet: null }));
-    window.scrollTo({ top: 0 });
-  }, []);
   const goSignIn = useCallback(() => {
-    setState((s) => ({ ...s, phase: "signin", cue: null, sheet: null }));
+    if (!owner.current) setState(emptyState("signin"));
     window.scrollTo({ top: 0 });
   }, []);
-
-  const signIn = useCallback((email: string) => {
-    setState((s) => ({ ...s, phase: "onboarding", settings: { ...s.settings, email } }));
-  }, []);
-
-  /** After name + timezone: Riya's email loads her data; any other email is a new, empty account. */
-  const finishOnboarding = useCallback((name: string, timezone: string) => {
-    scrolls.current = {};
-    setState((s) => {
-      const isRiya = s.settings.email.toLowerCase() === SAMPLE_SETTINGS.email;
-      const base = isRiya
-        ? demoState()
-        : { ...demoState(), services: [], reviews: [], settings: { ...NEW_SETTINGS } };
-      return {
-        ...base,
-        phase: "app",
-        sheet: isRiya ? null : { kind: "add", tab: "manual" },
-        settings: { ...base.settings, email: s.settings.email, name, timezone, demoProfile: false },
-      };
-    });
+  const finishOnboarding = useCallback(async (name: string, timezone: string) => {
+    const id = owner.current;
+    const request = version.current;
+    if (!id || !TIMEZONES[timezone] || !name.trim() || name.length > 120) throw new Error("Invalid profile");
+    await completeProfile(id, name.trim(), timezone);
+    if (version.current !== request) return;
+    setAccountClock(timezone);
+    setState(s => ({
+      ...s, phase: "app", settings: { ...s.settings, name, timezone },
+    }));
   }, []);
 
   const resetSample = useCallback(() => {
@@ -300,14 +387,14 @@ function useStoreValue() {
       startDemo,
       goLanding,
       goSignIn,
-      signIn,
+      authError,
       finishOnboarding,
       resetSample,
       deleteAccount,
-      signOut: goLanding,
+      signOut,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, toasts],
+    [state, toasts, authError],
   );
 }
 

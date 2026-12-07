@@ -258,8 +258,8 @@ export function ReminderScreen({ id }: { id: string }) {
                 <span className="text-error">That time has passed. Choose another.</span>
               )}
             </p>
-            <Button variant="primary" block className="mt-2 min-h-12" disabled={!opt || opt.elapsed} onClick={confirm}>
-              {waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
+            <Button variant="primary" block className="mt-2 min-h-12" disabled={!settings.demoProfile || !opt || opt.elapsed} onClick={confirm}>
+              {!settings.demoProfile ? 'WhatsApp setup pending' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
             </Button>
           </div>
         </div>

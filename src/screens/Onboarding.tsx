@@ -5,15 +5,18 @@ import { Wordmark } from '../components/brand'
 import { Button, Field, Input, Select } from '../components/ui'
 
 export function Onboarding() {
-  const { settings, finishOnboarding } = useStore()
+  const { settings, finishOnboarding, signOut } = useStore()
   const [step, setStep] = useState<1 | 2>(1)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(settings.name)
+  const [busy, setBusy] = useState(false)
   const [tz, setTz] = useState(settings.timezone)
   const [error, setError] = useState<string | null>(null)
 
   const nextFromName = (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Enter a name so reminders feel like they’re for you.')
+    if (name.trim().length > 120) return setError('Use up to 120 characters.')
+    setError(null)
     setStep(2)
   }
 
@@ -53,7 +56,7 @@ export function Onboarding() {
               </h1>
               <p className="mt-3 text-muted">Deadlines and reminder times are shown in this timezone.</p>
               <div className="mt-8">
-                <Field label="Timezone" htmlFor="ob-tz" hint={`Detected from your device: ${TIMEZONES['Asia/Kolkata'].label}`}>
+                <Field label="Timezone" htmlFor="ob-tz" hint={`Selected timezone: ${TIMEZONES[tz].label}`}>
                   <Select id="ob-tz" value={tz} onChange={(e) => setTz(e.target.value)}>
                     {Object.entries(TIMEZONES).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -64,15 +67,23 @@ export function Onboarding() {
                 </Field>
               </div>
               <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row">
-                <Button onClick={() => setStep(1)}>Back</Button>
-                <Button variant="primary" className="min-h-12 flex-1" onClick={() => finishOnboarding(name.trim(), tz)}>
+                <Button disabled={busy} onClick={() => setStep(1)}>Back</Button>
+                <Button variant="primary" className="min-h-12 flex-1" disabled={busy} onClick={async () => {
+                  setBusy(true)
+                  setError(null)
+                  try { await finishOnboarding(name.trim(), tz) }
+                  catch { setError('Could not save your profile. Please retry.') }
+                  finally { setBusy(false) }
+                }}>
                   Yes, use {tzAbbr(tz)}
                 </Button>
               </div>
+              {error && <p role="alert" className="text-error">{error}</p>}
               <p className="mt-6 text-support text-muted">WhatsApp reminders are off for now. You’ll set them up the first time you choose WhatsApp.</p>
             </div>
           )}
         </div>
+        <Button variant="link" disabled={busy} onClick={signOut}>Sign out</Button>
       </div>
     </div>
   )

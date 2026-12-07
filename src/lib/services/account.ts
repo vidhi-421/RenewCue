@@ -5,11 +5,22 @@ export async function loadAccount() {
   const client = getSupabase()
   const { data, error } = await client.auth.getUser()
   if (error) throw error
+  if (!data.user.email_confirmed_at) throw new Error('Confirm your email first.')
   const owner = data.user.id
-  const [profile, preferences, subscriptions] = await Promise.all([
+  const [profile, preferences] = await Promise.all([
     client.from('profiles').select().eq('user_id', owner).maybeSingle().throwOnError(),
     client.from('user_preferences').select().eq('user_id', owner).maybeSingle().throwOnError(),
-    client.from('subscriptions').select().eq('user_id', owner).order('created_at').throwOnError(),
   ])
-  return { profile: profile.data, preferences: preferences.data, subscriptions: subscriptions.data }
+  return { profile: profile.data, preferences: preferences.data, user: data.user }
+}
+
+export async function completeProfile(user_id: string, full_name: string, timezone: string) {
+  const client = getSupabase()
+  await client.from('profiles').upsert({ user_id, full_name, timezone })
+    .select('user_id').single().throwOnError()
+  await client.from('user_preferences').upsert({
+    user_id, language: 'english', lead_days: 1, email_enabled: true, in_app_enabled: true,
+  }, { ignoreDuplicates: true }).throwOnError()
+  await client.from('profiles').update({ onboarding_completed: true })
+    .eq('user_id', user_id).select('user_id').single().throwOnError()
 }

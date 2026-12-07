@@ -2,7 +2,7 @@ import { Dashboard } from "./screens/Dashboard";
 import { useEffect, useState } from "react";
 import { StoreProvider, useStore } from "./store";
 import { BottomNav, MobileTopBar, NavRail } from "./components/Nav";
-import { Toasts, cx } from "./components/ui";
+import { Button, Toasts, cx } from "./components/ui";
 import { Landing } from "./screens/Landing";
 import { Upcoming } from "./screens/Upcoming";
 import { AllServices } from "./screens/AllServices";
@@ -21,7 +21,14 @@ import { Walkthrough } from "./walkthrough/Walkthrough";
 const FULL_SCREEN = new Set(["detail", "reminder", "review"]);
 
 function Shell() {
-  const { phase, route, cue } = useStore();
+  const { phase, route, cue, authError, signOut } = useStore();
+  if (phase === "loading") return <main role="status" className="grid min-h-dvh place-items-center bg-canvas">Loading RenewCue…</main>;
+  if (phase === "failed") return <main className="grid min-h-dvh place-content-center gap-4 bg-canvas">
+    <p role="alert">{authError || "We couldn’t load your account."}</p>
+    <Button variant="primary" onClick={() => location.reload()}>Retry</Button>
+    <Button onClick={signOut}>Sign out</Button>
+  </main>;
+  if (phase === "recovery") return <SignIn key="recovery" />;
   if (phase === "landing") return <Landing />;
   if (phase === "signin") return <SignIn />;
   if (phase === "onboarding") return <Onboarding />;

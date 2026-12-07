@@ -19,8 +19,18 @@ const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /** Prototype clock: Monday, 16 November 2026, 9:00 am IST */
-export const TODAY = '2026-11-16'
-export const NOW_MS = Date.UTC(2026, 10, 16, 9, 0) - 330 * 60_000
+const demoDay = '2026-11-16'
+const demoTime = Date.UTC(2026, 10, 16, 9, 0) - 330 * 60_000
+export let TODAY = demoDay
+export let NOW_MS = demoTime
+
+// The store presents a single account or the demo at a time.
+export function setAccountClock(timeZone?: string) {
+  NOW_MS = timeZone ? Date.now() : demoTime
+  TODAY = timeZone
+    ? new Intl.DateTimeFormat('sv-SE', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(NOW_MS)
+    : demoDay
+}
 
 const split = (date: string) => date.split('-').map(Number) as [number, number, number]
 const dayIndex = (date: string) => {

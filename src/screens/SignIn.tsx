@@ -1,18 +1,22 @@
+import { getSupabase } from '../lib/supabase'
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { LogoButton } from '../components/brand'
 import { Button, Field, Input, Notice } from '../components/ui'
 import { IconArrowLeft } from '../components/icons'
 
-type Mode = 'signin' | 'create' | 'reset' | 'sent'
+type Mode = 'signin' | 'create' | 'reset' | 'sent' | 'recovery'
 
 export function SignIn() {
-  const { signIn, goLanding, startDemo } = useStore()
-  const [mode, setMode] = useState<Mode>('signin')
+  const { phase, authError, signOut, goLanding, startDemo } = useStore()
+  const recovering = phase === 'recovery'
+  const back = recovering ? signOut : goLanding
+  const [mode, setMode] = useState<Mode>(recovering ? 'recovery' : 'signin')
+  const [verification, setVerification] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [errors, setErrors] = useState<{ email?: string; password?: string; confirm?: string; form?: string }>({})
+  const [errors, setErrors] = useState<{ email?: string; password?: string; confirm?: string; form?: string }>({form: authError})
   const [busy, setBusy] = useState(false)
   const errRef = useRef<HTMLDivElement>(null)
 
@@ -24,34 +28,52 @@ export function SignIn() {
     setConfirm('')
   }
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const errs: typeof errors = {}
-    if (!validEmail) errs.email = 'Enter an email address like name@example.com.'
+    if (!recovering && !validEmail) errs.email = 'Enter an email address like name@example.com.'
     if (mode !== 'reset' && password.length < 8) errs.password = 'Use at least 8 characters.'
-    if (mode === 'create' && confirm !== password) errs.confirm = 'The passwords don’t match.'
-    // Simulated wrong password so the error state can be demonstrated.
-    if (mode === 'signin' && !errs.email && !errs.password && password === 'wrongpass') errs.form = 'That email and password don’t match. Try again or reset your password.'
+    if ((recovering || mode === 'create') && confirm !== password) errs.confirm = 'The passwords don’t match.'
     setErrors(errs)
     if (Object.keys(errs).length) {
       requestAnimationFrame(() => errRef.current?.focus())
       return
     }
     setBusy(true)
-    setTimeout(() => {
+    try {
+      const auth = getSupabase().auth
+      const address = email.trim()
+      const redirectTo = location.origin + location.pathname
+      if (mode === 'recovery') {
+        const { error } = await auth.updateUser({ password })
+        if (error) throw error
+        await signOut()
+      } else if (mode === 'signin') {
+        const { error } = await auth.signInWithPassword({ email: address, password })
+        if (error) throw error
+      } else {
+        const { error } = mode === 'create'
+          ? await auth.signUp({ email: address, password, options: { emailRedirectTo: redirectTo } })
+          : await auth.resetPasswordForEmail(address, { redirectTo })
+        if (error) throw error
+        setVerification(mode === 'create')
+        switchTo('sent')
+      }
+    } catch (error) {
+      setErrors({ form: error instanceof Error ? error.message : 'Please try again.' })
+      errRef.current?.focus()
+    } finally {
       setBusy(false)
-      if (mode === 'reset') setMode('sent')
-      else signIn(email.trim())
-    }, 700)
+    }
   }
 
-  const title = { signin: 'Sign in', create: 'Create your account', reset: 'Reset your password', sent: 'Check your email' }[mode]
+  const title = { recovery: 'Choose a new password', signin: 'Sign in', create: 'Create your account', reset: 'Reset your password', sent: 'Check your email' }[mode]
 
   return (
     <div className="bg-signature flex min-h-dvh flex-col px-4">
       <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between">
-        <LogoButton onClick={goLanding} />
-        <Button variant="quiet" size="sm" icon={<IconArrowLeft size={16} />} onClick={goLanding}>
+        <LogoButton onClick={() => { if (!busy) void back() }} />
+        <Button variant="quiet" size="sm" icon={<IconArrowLeft size={16} />} disabled={busy} onClick={back}>
           Back
         </Button>
       </div>
@@ -63,8 +85,8 @@ export function SignIn() {
           {mode === 'sent' ? (
             <div className="space-y-4" role="status">
               <h2 className="font-heading text-service font-bold">{title}</h2>
-              <Notice tone="success" title="Reset link sent">
-                If an account exists for {email.trim()}, a link is on its way. This is simulated. No email is sent.
+              <Notice tone="success" title={verification ? "Verify your email" : "Password recovery"}>
+                {verification ? `Check ${email.trim()} for a confirmation link before signing in.` : `If an account exists for ${email.trim()}, check your inbox for a reset link.`}
               </Notice>
               <Button block onClick={() => switchTo('signin')}>
                 Back to sign in
@@ -77,30 +99,30 @@ export function SignIn() {
               <div ref={errRef} tabIndex={-1} className="outline-none">
                 {errors.form && <Notice tone="error" title={errors.form} />}
               </div>
-              <Field label="Email" htmlFor="si-email" error={errors.email}>
+              {!recovering && <Field label="Email" htmlFor="si-email" error={errors.email}>
                 <Input id="si-email" type="email" autoComplete="email" value={email} invalid={!!errors.email} onChange={(e) => setEmail(e.target.value)} />
-              </Field>
+              </Field>}
               {mode !== 'reset' && (
                 <Field label="Password" htmlFor="si-pw" error={errors.password} hint={mode === 'create' ? 'At least 8 characters.' : undefined}>
                   <Input
                     id="si-pw"
                     type="password"
-                    autoComplete={mode === 'create' ? 'new-password' : 'current-password'}
+                    autoComplete={recovering || mode === 'create' ? 'new-password' : 'current-password'}
                     value={password}
                     invalid={!!errors.password}
                     onChange={(e) => setPassword(e.target.value)}
                   />
                 </Field>
               )}
-              {mode === 'create' && (
+              {(recovering || mode === 'create') && (
                 <Field label="Confirm password" htmlFor="si-pw2" error={errors.confirm}>
                   <Input id="si-pw2" type="password" autoComplete="new-password" value={confirm} invalid={!!errors.confirm} onChange={(e) => setConfirm(e.target.value)} />
                 </Field>
               )}
               <Button variant="primary" type="submit" block className="min-h-12" disabled={busy}>
-                {busy ? 'One moment…' : { signin: 'Sign in', create: 'Create account', reset: 'Send reset link' }[mode]}
+                {busy ? 'One moment…' : { recovery: 'Save password and sign out', signin: 'Sign in', create: 'Create account', reset: 'Send reset link' }[mode]}
               </Button>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-support">
+              {!recovering && !busy && <div className="flex flex-wrap items-center justify-between gap-2 text-support">
                 {mode === 'signin' ? (
                   <>
                     <Button variant="link" size="sm" onClick={() => switchTo('reset')}>
@@ -115,17 +137,13 @@ export function SignIn() {
                     {mode === 'create' ? 'Already have an account? Sign in' : 'Back to sign in'}
                   </Button>
                 )}
-              </div>
+              </div>}
             </form>
           )}
         </div>
-        <p className="mt-4 text-center text-caption text-muted">
-          Simulated locally. Any email works and creates a new, empty account. Use riya.sharma@example.in to load Riya’s data, or the password
-          “wrongpass” to see an error.
-        </p>
-        <Button variant="link" size="sm" className="mx-auto mt-2" onClick={startDemo}>
+        {!recovering && !busy && <Button variant="link" size="sm" className="mx-auto mt-2" onClick={startDemo}>
           Skip and try the demo
-        </Button>
+        </Button>}
       </div>
     </div>
   )

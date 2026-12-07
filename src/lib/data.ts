@@ -23,6 +23,7 @@ export const NEW_SETTINGS: Settings = {
   channels: { email: true, inApp: true, whatsapp: false },
   phone: null,
   defaultLead: 1,
+  mailbox: { connected: false, address: "" },
   demoProfile: false,
 };
 

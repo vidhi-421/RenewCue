@@ -1,0 +1,254 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+/*
+  RenewCue design tokens. These map 1:1 to the Figma variable collections:
+  Colour/*, Type/* and Radius/*. Spacing follows an 8 px rhythm.
+*/
+@theme {
+  /* Body: Arial 400. Headings, names, figures and buttons: Poppins. */
+  --font-sans: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+  --font-heading: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  /* Colour */
+  --color-canvas: #faf8ff; /* pearl lavender page background */
+  --color-surface: #ffffff;
+  --color-lavender: #f0e9ff; /* pale lavender: selected states */
+  --color-lavender-strong: #e2d3ff;
+  --color-baby: #ffdeef;
+  --color-blush: #ffe4ec;
+  --color-pink: #fa9ad5;
+  --color-lilac: #a66aff;
+  --color-halo: #dec8ff;
+  --color-cue-violet: #7438d1;
+  --color-cue-pink: #ffa8d2;
+  --color-glow: #e9dbff;
+  --color-primary: #6d28ce;
+  --color-primary-hover: #5f23b8;
+  --color-primary-press: #5521a6;
+  --color-ink: #24212d; /* important values: figures, dates, field text */
+  --color-title: #24212d; /* headings, section titles, card titles */
+  --color-muted: #625b70;
+  --color-faint: #8f8298;
+  --color-line: #e8deed;
+  --color-line-strong: #d6c9de;
+  --color-error: #b0263f;
+  --color-error-bg: #fdeef1;
+  --color-success: #1f7a52;
+  --color-success-bg: #eaf6f0;
+  --color-caution: #8a5300;
+  --color-caution-bg: #fdf3e2;
+
+  /* Type */
+  --text-heading: 34px;
+  --text-heading--line-height: 40px;
+  --text-heading--letter-spacing: -0.01em;
+  --text-service: 17px;
+  --text-service--line-height: 24px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-support: 14px;
+  --text-support--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+
+  /* Radius: 12 px controls, 20 px slips and panels */
+  --radius-lg: 12px;
+  --radius-card: 20px;
+  --spacing: 4px;
+
+  /* Walkthrough (Cue demo) palette and type */
+  /* Legacy alias used by headline classes: Poppins */
+  --font-serif: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --color-wt-canvas: #fffcff;
+  --color-wt-lavender: #eee5ff;
+  --color-wt-blush: #ffedf7;
+  --color-wt-baby: #ffdee9;
+  --color-wt-violet: #6d28ce;
+  --color-wt-violet-press: #5a1fb0;
+  --color-wt-lilac: #b99af0;
+  --color-wt-pink: #fa9ad5;
+  --color-wt-plum: #291044;
+  --color-wt-soft: #6b5a80;
+  --color-wt-line: #eadff5;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    /* Body copy: Arial 400 in secondary purple-grey */
+    color: var(--color-muted);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .font-serif {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .font-serif em,
+  h1 em,
+  h2 em {
+    font-style: normal;
+  }
+  /* H1/H2 700, H3 600, all in purple charcoal */
+  /* Headings: Poppins 700 in purple charcoal */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    color: var(--color-title);
+    font-weight: 700;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-lavender-strong);
+  }
+  dialog::backdrop {
+    background: rgb(40 34 45 / 0.32);
+  }
+  dialog {
+    color: var(--color-ink);
+  }
+}
+
+@keyframes rc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rc-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.rc-rise {
+  animation: rc-rise 220ms ease-out both;
+}
+.rc-slide {
+  animation: rc-slide 220ms ease-out both;
+}
+.rc-spin {
+  animation: rc-spin 900ms linear infinite;
+}
+
+/* Quiet lavender wash for in-app previews: fades into the pearl canvas. */
+.bg-signature {
+  background-color: #faf8ff;
+  background-image: radial-gradient(ellipse 70% 65% at 50% 50%, #f0e9ff 0%, rgb(240 233 255 / 0) 100%);
+}
+/* Landing: soft radial glow behind the renewal slip, #E9DBFF centre to #FAF8FF edges. */
+.glow-slip {
+  background-image: radial-gradient(ellipse 50% 50% at 50% 50%, #e9dbff 0%, #f1e9ff 45%, #faf8ff 100%);
+}
+/* Ask Cue: brighter lilac halo behind the arcs. */
+.cue-halo {
+  background-color: #faf8ff;
+  background-image: radial-gradient(circle at 50% 42%, #dec8ff 0%, rgb(222 200 255 / 0.55) 28%, rgb(250 248 255 / 0) 62%);
+}
+/* Logo: the folded corner lifts on hover or keyboard focus. */
+.logo-fold {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  transition: transform 180ms ease-out;
+}
+.logo-btn:hover .logo-fold,
+.logo-btn:focus-visible .logo-fold {
+  transform: translate(0.6px, -0.6px) rotate(-10deg);
+}
+@keyframes cue-ring {
+  0% { stroke-dasharray: 18 82; }
+  45%, 70% { stroke-dasharray: 100 0; }
+  100% { stroke-dasharray: 18 82; }
+}
+.cue-ring { animation: cue-ring 1400ms ease-in-out 200ms both; }
+@keyframes cue-listen {
+  to { transform: rotate(360deg); }
+}
+.cue-listen { animation: cue-listen 1.6s linear infinite; transform-box: view-box; transform-origin: 50% 50%; }
+@keyframes src-flash {
+  0%, 100% { background-color: transparent; }
+  30% { background-color: #ffdeef; }
+}
+.src-flash { animation: src-flash 1100ms ease-out; border-radius: 4px; }
+
+/* Walkthrough motion */
+@keyframes wt-in-fwd {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wt-in-back {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wt-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wt-ring {
+  0% { stroke-dasharray: 34 66; }
+  45%, 70% { stroke-dasharray: 100 0; }
+  100% { stroke-dasharray: 34 66; }
+}
+@keyframes wt-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.wt-in-fwd { animation: wt-in-fwd 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.wt-in-back { animation: wt-in-back 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.wt-reveal { animation: wt-reveal 240ms ease-out both; }
+.wt-ring { animation: wt-ring 1400ms ease-in-out 200ms both; }
+.wt-pop { animation: wt-pop 1400ms ease-in-out 200ms both; transform-origin: center; }
+.wt-mark {
+  background-image: linear-gradient(transparent 55%, var(--color-wt-pink) 55%);
+  background-size: 0% 100%;
+  background-repeat: no-repeat;
+  transition: background-size 380ms ease-out;
+  border-radius: 2px;
+}
+.wt-mark[data-on='true'] { background-size: 100% 100%; }
+.wt-arc { transition: transform 700ms cubic-bezier(0.3, 0.7, 0.2, 1); transform-box: view-box; transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: reduce) {
+  .rc-rise,
+  .rc-slide,
+  .rc-spin,
+  .wt-in-fwd,
+  .wt-in-back,
+  .wt-reveal,
+  .wt-ring,
+  .wt-pop,
+  .cue-listen,
+  .cue-ring,
+  .src-flash {
+    animation: none;
+  }
+  .wt-mark,
+  .wt-arc,
+  .logo-fold {
+    transition: none;
+    transform: none !important;
+  }
+}

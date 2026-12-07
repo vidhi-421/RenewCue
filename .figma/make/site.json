@@ -1,0 +1,11 @@
+{
+  "title": "RenewCue",
+  "description": "Track subscriptions, deadlines, and upcoming charges, with personalized WhatsApp reminders to help students avoid unwanted renewals and stay on top of cancellations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

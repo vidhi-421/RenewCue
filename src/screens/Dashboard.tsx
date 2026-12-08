@@ -1,3 +1,4 @@
+import { payments } from '../lib/types'
 import { ServiceLogo } from "../components/ServiceLogo";
 import { useState } from "react";
 import { useStore } from "../store";
@@ -211,7 +212,7 @@ export function Dashboard() {
                   <h3 className="truncate text-base" title={s.name}>
                     {s.name}
                   </h3>
-                  <p className="text-[13px]">{s.plan === "trial" ? "Free trial" : "Paid plan"}</p>
+                  <p className="text-[13px]">{s.payment && s.payment !== "unknown" ? payments[s.payment] : s.plan === "trial" ? "Free trial" : "Paid plan"}</p>
                 </div>
                 <details
                   className="ml-auto"

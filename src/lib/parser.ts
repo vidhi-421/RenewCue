@@ -1,3 +1,4 @@
+import { identifyBrand } from './brands'
 import { parseMonth } from './dates'
 import type { Currency, EmailReview, Frequency, ReviewField } from './types'
 import { fmtMoney } from './reminders'
@@ -28,11 +29,14 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
   const nameFromHeader = fromLine.replace(/<[^>]+>/, '').replace(/["']/g, '').trim()
   const nameFromBody = body.match(/(?:being an?|subscribing to|welcome to|joining)\s+([A-Z][\w]*(?:\s[A-Z][\w]*)*)/)?.[1]
   const domain = sender.includes('@') ? sender.split('@')[1].split('.')[0] : ''
-  const name =
+  const inferred =
     (nameFromHeader && !nameFromHeader.includes('@') ? nameFromHeader : '') ||
     nameFromBody?.replace(/\s(Pro|Plus|Premium)$/, '') ||
     (domain ? domain[0].toUpperCase() + domain.slice(1) : 'Unnamed service')
 
+  const brand = identifyBrand(inferred, sender.split('@')[1] ?? '')
+  const name = brand?.name ?? inferred
+  if (brand && [...knownNames, ...pendingNames].some(n => identifyBrand(n)?.id === brand.id)) return {kind: 'duplicate', name}
   const money = body.match(/(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s?([\d,]+(?:\.\d{1,2})?)/i)
   const currency: Currency = !money
     ? 'INR'

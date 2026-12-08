@@ -8,7 +8,9 @@ export type Language = 'english' | 'hinglish'
 
 export type HistoryEvent = { id: string; at: string; text: string }
 
+export const payments = { unknown: 'Not confirmed', recurring: 'Recurring AutoPay', once: 'One-time purchase', prepaid: 'Prepaid plan', coins: 'Coin purchase' }
 export type Service = {
+  payment?: keyof typeof payments
   id: string
   name: string
   plan: 'trial' | 'paid'

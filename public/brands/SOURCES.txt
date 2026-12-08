@@ -5,3 +5,5 @@ All other SVGs: Homarr Labs Dashboard Icons, Apache 2.0 (LICENSE.txt)
 https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg
 
 Brand marks belong to their respective owners and are used for service identification.
+
+Additional app icons are referenced directly from store listings in src/lib/brands.json. The verified date records catalogue review. Empty logo means monogram fallback.

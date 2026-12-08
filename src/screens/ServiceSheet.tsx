@@ -1,3 +1,5 @@
+import { identifyBrand, searchBrands } from '../lib/brands'
+import { payments } from '../lib/types'
 import { ServiceLogo } from '../components/ServiceLogo'
 import { useEffect, useRef, useState } from 'react'
 import { event, useStore } from '../store'
@@ -32,7 +34,7 @@ function draftFrom(s: Service | undefined, tz: string, name = ''): Draft {
     plan: s?.plan ?? 'paid',
     amount: s?.amount != null ? String(s.amount) : '',
     currency: s?.currency ?? 'INR',
-    frequency: s?.frequency ?? 'monthly',
+    frequency: s?.frequency ?? '',
     trialEnd: toDraft(s?.trialEnd ?? null, tz),
     nextCharge: toDraft(s?.nextCharge ?? null, tz),
     cutoff: toDraft(s?.cutoff ?? null, tz),
@@ -107,6 +109,10 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
   const { settings, services, upsertService, navigate, toast } = useStore()
   const tz = settings.timezone
   const [d, setD] = useState<Draft>(() => draftFrom(editing, tz, prefillName))
+  const [payment, setPayment] = useState<keyof typeof payments>(editing?.payment ?? 'unknown')
+  const single = payment !== 'unknown' && payment !== 'recurring'
+  const [searching, setSearching] = useState(false)
+  const choices = searching ? searchBrands(d.name) : []
   const [customLogo, setCustomLogo] = useState(editing?.customLogo)
   const [logoError, setLogoError] = useState('')
   const [readingLogo, setReadingLogo] = useState(false)
@@ -122,9 +128,10 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     plan: d.plan,
     amount: amountNum != null && !Number.isNaN(amountNum) ? amountNum : null,
     currency: d.currency,
-    frequency: d.frequency || null,
+    payment,
+    frequency: single ? null : d.frequency || null,
     trialEnd: d.plan === 'trial' ? fromDraft(d.trialEnd) : null,
-    nextCharge: fromDraft(d.nextCharge),
+    nextCharge: single ? null : fromDraft(d.nextCharge),
     cutoff: fromDraft(d.cutoff),
     status: editing?.status === 'cancelled' ? 'cancelled' : editing?.status ?? 'active',
     leadDays: editing?.leadDays ?? null,
@@ -147,13 +154,14 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     if (d.amount.trim() && (amountNum == null || Number.isNaN(amountNum) || amountNum <= 0))
       e.amount = 'Enter an amount like 499, or leave it blank if you don’t know it.'
     for (const k of ['trialEnd', 'nextCharge', 'cutoff'] as const) {
+      if (single && k === 'nextCharge') continue
       if (k === 'trialEnd' && d.plan !== 'trial') continue
       const v = d[k]
       if (!v.unknown && !v.date) e[k] = 'Choose a date, or tick Unknown.'
       else if (!v.unknown && v.date < TODAY && !editing) e[k] = 'This date has already passed. Check the year.'
     }
     const cut = fromDraft(d.cutoff)
-    const next = fromDraft(d.nextCharge)
+    const next = preview.nextCharge
     if (!e.cutoff && cut && next && toMs(cut, tz) > toMs(next, tz))
       e.cutoff = 'The cutoff is after the next charge. Check the provider’s terms.'
     return e
@@ -200,8 +208,18 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
       )}
 
       <Field label="Service name" htmlFor="f-name" error={errors.name}>
-        <Input id="f-name" value={d.name} invalid={!!errors.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" placeholder="e.g. Study Desk" />
+        <Input id="f-name" value={d.name} invalid={!!errors.name} onFocus={() => setSearching(true)} onKeyDown={e => { if (e.key === 'Escape' && choices.length) { e.stopPropagation(); setSearching(false) } }} onChange={(e) => { setSearching(true); const name = e.target.value; setD(prev => ({ ...prev, name, providerUrl: prev.providerUrl === 'https://' + identifyBrand(prev.name)?.domain ? '' : prev.providerUrl })) }} autoComplete="off" placeholder="e.g. Study Desk" />
       </Field>
+      {!!choices.length && <div aria-label="Matching services" role="group" className="max-h-56 overflow-auto rounded-lg border border-line">
+        {choices.map(brand => <button key={brand.id} type="button" className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-lavender" onClick={() => {
+          setD(prev => ({ ...prev, name: brand.name, providerUrl: brand.logo ? 'https://' + brand.domain : '' }))
+          setSearching(false)
+        }}>
+          <ServiceLogo name={brand.name} providerUrl={brand.domain} />
+          <span>{brand.name}<span className="block font-sans text-caption font-normal text-muted">{brand.category}</span></span>
+        </button>)}
+        <button type="button" className="w-full p-3 text-left text-support text-primary" onClick={() => setSearching(false)}>Keep custom name</button>
+      </div>}
       <div className="flex items-center gap-3">
         <ServiceLogo name={d.name} providerUrl={d.providerUrl} customLogo={customLogo} />
         <div className="min-w-0">
@@ -246,6 +264,11 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
         </div>
       </div>
 
+      <Field label="Payment type" htmlFor="payment-type" hint="Confirm AutoPay from your billing agreement. A service name alone cannot establish it.">
+        <Select id="payment-type" value={payment} onChange={e => setPayment(e.target.value as keyof typeof payments)}>
+          {Object.entries(payments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </Select>
+      </Field>
       <fieldset>
         <legend className="mb-1.5 text-support font-medium">Plan</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -267,7 +290,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
         </Field>
         <div className="col-span-2 sm:col-span-1">
           <Field label="Billing frequency" htmlFor="f-freq">
-            <Select id="f-freq" value={d.frequency} onChange={(e) => set('frequency', e.target.value as Frequency | '')}>
+            <Select disabled={single} id="f-freq" value={single ? '' : d.frequency} onChange={(e) => set('frequency', e.target.value as Frequency | '')}>
               {(Object.keys(FREQ_LABEL) as Frequency[]).map((f) => (
                 <option key={f} value={f}>
                   {FREQ_LABEL[f]}
@@ -282,7 +305,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
       <div className="space-y-3">
         <h3 className="text-support font-semibold">Dates</h3>
         {d.plan === 'trial' && <DateField label="Trial ends" value={d.trialEnd} onChange={(v) => set('trialEnd', v)} error={errors.trialEnd} />}
-        <DateField label={d.plan === 'trial' ? 'First charge' : 'Next charge'} value={d.nextCharge} onChange={(v) => set('nextCharge', v)} error={errors.nextCharge} />
+        {!single && <DateField label={d.plan === 'trial' ? 'First charge' : 'Next charge'} value={d.nextCharge} onChange={(v) => set('nextCharge', v)} error={errors.nextCharge} />}
         <DateField
           label="Cancellation cutoff"
           value={d.cutoff}

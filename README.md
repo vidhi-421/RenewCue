@@ -109,4 +109,4 @@ Enable Gmail API in Google Cloud. Configure Google Auth Platform branding, audie
 
 The next milestones are live account verification, persistent subscription records and two-account isolation tests. Scheduled reminder jobs will follow, with duplicate prevention and suppression for paused or cancelled services. WhatsApp delivery requires provider credentials and user consent. Gmail access will require a separate authorization flow.
 
-Service logos are bundled locally. See [asset sources and licenses](public/brands/SOURCES.txt).
+The searchable catalogue in src/lib/brands.json uses bundled SVGs and app-store image URLs. Remote images request the store CDN without a referrer. Unknown services and unavailable artwork use monograms. Payment type is independent of recognition. See [asset sources and licenses](public/brands/SOURCES.txt).

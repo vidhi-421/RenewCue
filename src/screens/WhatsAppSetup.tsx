@@ -1,3 +1,4 @@
+import {requestPhoneOtp,verifyPhoneOtp,phoneConsent} from '../lib/phone'
 import { useEffect, useRef, useState } from 'react'
 import { messageFor } from '../lib/reminders'
 import { SAMPLE_SERVICES } from '../lib/data'
@@ -66,11 +67,14 @@ export function WhatsAppSetup({
   const spec = COUNTRIES.find((c) => c.code === country)!
   const pretty = country === '+91' && digits.length === 10 ? `${country} ${digits.slice(0, 5)} ${digits.slice(5)}` : `${country} ${digits}`
   const elapsed = Math.floor((now - issuedAt) / 1000)
-  const cooldown = Math.max(0, 30 - elapsed)
+  const cooldown = Math.max(0, 60 - elapsed)
   const isExpired = expired || elapsed >= 300
   const remaining = Math.max(0, 300 - elapsed)
 
-  const sendCode = (first: boolean) => {
+  const sendCode = async (first: boolean) => {
+    if (!settings.demoProfile) {
+      try { await requestPhoneOtp(country + digits) } catch { setError('Unable to send code. Wait before retrying or check provider setup.'); return false }
+    }
     setIssuedAt(Date.now())
     setNow(Date.now())
     setExpired(false)
@@ -79,9 +83,10 @@ export function WhatsAppSetup({
     if (!first) setSent((n) => (n + 1) % CODES.length)
     setInfo(first ? null : 'New code sent. Earlier codes no longer work.')
     setTimeout(() => codeRef.current?.focus(), 60)
+    return true
   }
 
-  const next = () => {
+  const next = async () => {
     setError(null)
     if (step === 'intro') {
       if (!agree) return setError('Tick the box to agree before continuing.')
@@ -92,12 +97,15 @@ export function WhatsAppSetup({
           country === '+91' ? 'Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9.' : `Enter a ${spec.digits}-digit mobile number.`,
         )
       setSent(0)
-      setStep('code')
-      sendCode(true)
+      if(await sendCode(true)) setStep('code')
     } else if (step === 'code') {
       if (isExpired) return setError('This code has expired. Send a new code to continue.')
       if (code.trim().length !== 6) return setError('Enter the 6-digit code.')
-      if (code.trim() !== CODES[sent]) {
+      if (!settings.demoProfile) {
+        try { await verifyPhoneOtp(country + digits,code.trim()); if (!agree) throw Error(); await phoneConsent(true) }
+        catch { return setError('Verification failed. Check the code or request a new one.') }
+      }
+      if (settings.demoProfile && code.trim() !== CODES[sent]) {
         setInfo(null)
         return setError('That code doesn’t match. Check the latest message and try again.')
       }
@@ -111,7 +119,7 @@ export function WhatsAppSetup({
     intro: 'Get reminders on WhatsApp',
     number: 'Your WhatsApp number',
     code: 'Enter the code',
-    done: 'WhatsApp is on',
+    done: 'Phone verified',
   }
   const stepNo = { intro: 1, number: 2, code: 3, done: 3 }[step]
 
@@ -151,7 +159,7 @@ export function WhatsAppSetup({
             type="checkbox"
             checked={agree}
             onChange={(v) => (setAgree(v), setError(null))}
-            label="I agree to receive subscription reminders from RenewCue on WhatsApp."
+            label="I agree to receive subscription reminders from RenewCue by SMS."
           />
           {error && <Notice tone="error" title={error} />}
         </div>
@@ -168,7 +176,7 @@ export function WhatsAppSetup({
               ))}
             </Select>
           </Field>
-          <Field label="Mobile number" htmlFor="wa-num" error={error} hint="We’ll send a 6-digit code on WhatsApp.">
+          <Field label="Mobile number" htmlFor="wa-num" error={error} hint="We’ll send a 6-digit code by SMS.">
             <Input
               id="wa-num"
               type="tel"
@@ -186,11 +194,11 @@ export function WhatsAppSetup({
       {step === 'code' && (
         <div className="space-y-4">
           <p className="text-support text-muted tabular-nums">
-            We sent a 6-digit code to <span className="font-medium text-ink">{pretty}</span> on WhatsApp.
+            We sent a 6-digit code to <span className="font-medium text-ink">{pretty}</span> by SMS.
           </p>
-          <div className="rounded-lg border border-dashed border-line-strong bg-canvas px-3 py-2 text-support text-muted tabular-nums">
+          {settings.demoProfile && <div className="rounded-lg border border-dashed border-line-strong bg-canvas px-3 py-2 text-support text-muted tabular-nums">
             Prototype: the current code is <span className="font-semibold tracking-wider text-ink">{CODES[sent]}</span>. No message is actually sent.
-          </div>
+          </div>}
           <Field
             label="Verification code"
             htmlFor="wa-code"
@@ -217,7 +225,7 @@ export function WhatsAppSetup({
             <Button variant="link" size="sm" disabled={cooldown > 0 && !isExpired} onClick={() => sendCode(false)}>
               {cooldown > 0 && !isExpired ? `Resend code in ${cooldown}s` : 'Resend code'}
             </Button>
-            {!isExpired && (
+            {settings.demoProfile && !isExpired && (
               <Button variant="link" size="sm" className="text-muted" onClick={() => (setExpired(true), setError(null), setInfo(null))}>
                 Simulate expired code
               </Button>
@@ -229,7 +237,7 @@ export function WhatsAppSetup({
       {step === 'done' && (
         <div className="space-y-3">
           <Notice tone="success" title={`Verified · ${country} ••••• ••${digits.slice(-3)}`}>
-            Reminders can now arrive on WhatsApp. Messages are simulated in this prototype.
+            Reminders can now arrive by SMS. Messages are simulated in this prototype.
           </Notice>
         </div>
       )}

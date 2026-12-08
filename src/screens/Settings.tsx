@@ -7,6 +7,7 @@ import { MessagePreview } from '../components/MessagePreview'
 import { Button, Choice, Dialog, Field, Input, Notice, PageHeader, Segmented, Select, Switch, cx } from '../components/ui'
 import { IconBell, IconLogout, IconMail, IconMessage, IconShield, IconTrash } from '../components/icons'
 import { PrototypeLinks } from '../components/Nav'
+import {phoneConsent} from '../lib/phone'
 import { WhatsAppSetup } from './WhatsAppSetup'
 import { maskPhone } from '../lib/reminders'
 
@@ -71,11 +72,12 @@ export function SettingsScreen({ section }: { section?: string }) {
 
   const setChannel = (k: keyof Settings['channels'], v: boolean) => {
     if (k === 'whatsapp' && v && !settings.phone?.verified) {
-      if (!settings.demoProfile) return toast('WhatsApp verification is unavailable until setup is complete.', 'neutral')
+      
       setWaSetup(true)
       return
     }
     if (k === 'whatsapp' && !v) {
+      if (!settings.demoProfile) { void phoneConsent(false).then(() => turnOffWhatsApp()).catch(() => toast('Could not save opt-out. Please retry.', 'neutral')); return }
       turnOffWhatsApp()
       toast('WhatsApp off. Future WhatsApp reminders are cleared; email and in-app reminders are unchanged.')
       return
@@ -180,7 +182,7 @@ export function SettingsScreen({ section }: { section?: string }) {
                       {maskPhone(settings.phone)} · {settings.demoProfile ? 'demo profile, pre-verified' : 'verified'}{!settings.channels.whatsapp && ' · off'}
                     </span>
                   ) : (
-                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. WhatsApp verification is not available yet.'
+                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. Verify your mobile number to save your preference.'
                   )
                 }
               />

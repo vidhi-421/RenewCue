@@ -8,9 +8,9 @@ import { IconArrowLeft } from '../components/icons'
 type Mode = 'signin' | 'create' | 'reset' | 'sent' | 'recovery'
 
 export function SignIn() {
-  const { phase, authError, signOut, goSignIn, goLanding, startDemo } = useStore()
+  const { phase, authError, signOut, cancelPassword, goSignIn, goLanding, startDemo } = useStore()
   const recovering = phase === 'recovery'
-  const back = recovering ? signOut : goLanding
+  const back = recovering ? cancelPassword : goLanding
   const [mode, setMode] = useState<Mode>(recovering ? 'recovery' : 'signin')
   const [verification, setVerification] = useState(false)
   const [email, setEmail] = useState('')
@@ -32,7 +32,8 @@ export function SignIn() {
     e.preventDefault()
     const errs: typeof errors = {}
     if (!recovering && !validEmail) errs.email = 'Enter an email address like name@example.com.'
-    if (mode !== 'reset' && password.length < 8) errs.password = 'Use at least 8 characters.'
+    if (mode === 'signin' && !password) errs.password = 'Enter your password.'
+    if ((recovering || mode === 'create') && password.length < 8) errs.password = 'Use at least 8 characters.'
     if ((recovering || mode === 'create') && confirm !== password) errs.confirm = 'The passwords don’t match.'
     setErrors(errs)
     if (Object.keys(errs).length) {
@@ -61,9 +62,13 @@ export function SignIn() {
         switchTo('sent')
       }
     } catch (error) {
-      setErrors({ form: error instanceof Error && 'code' in error && error.code === 'invalid_credentials'
-        ? 'Email or password incorrect. Use Forgot password to set a new password.'
-        : error instanceof Error ? error.message : 'Please try again.' })
+      const code = error instanceof Error && 'code' in error ? error.code : ''
+      const messages: Record<string, string> = {
+        invalid_credentials: 'Email or password incorrect. Use Forgot password to set a new password.',
+        over_email_send_rate_limit: 'The email limit has been reached. Try the latest link in your inbox or wait before requesting another email.',
+        over_request_rate_limit: 'Too many attempts. Please wait before trying again.',
+      }
+      setErrors({ form: (typeof code === 'string' && messages[code]) || (error instanceof Error ? error.message : 'Please try again.') })
       errRef.current?.focus()
     } finally {
       setBusy(false)

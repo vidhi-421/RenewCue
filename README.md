@@ -27,7 +27,7 @@ The screenshots use the fictional demo profile and its fixed calendar date.
 | --- | --- | --- |
 | Subscriptions | Add and edit trials and paid plans, search, sort, track status and choose custom logos. Changes live in browser memory and clear on refresh. | Account-backed subscription history and logo storage |
 | Spending | Monthly estimates for known prices, grouped by currency | Persistent reporting |
-| Accounts | Supabase email registration, confirmation, login, recovery and onboarding are wired into the app. Live verification of the latest password and onboarding fixes is pending. | Complete end-to-end account testing |
+| Accounts | Live email confirmation, profile creation, timezone and preferences persistence, and logout verified. Signed-in users can change their password in Settings. | Complete password recovery and repeat-login validation, configure production SMTP |
 | Reminders | Preview English or Hinglish messages and calculate reminders 1, 3 or 7 days ahead. A known cancellation cutoff takes priority. | Scheduled delivery, retries and receipts |
 | WhatsApp | Demo preview and database tables for consent, phone verification, jobs and deliveries | Provider setup, verified opt-in and automated messages |
 | Email | Paste a billing email or upload an EML file and review extracted details | Gmail OAuth, mailbox sync and transactional reminder emails |
@@ -71,6 +71,39 @@ Open [localhost:3000](http://localhost:3000) and choose **Try the demo** to expl
 pnpm.cmd exec tsc --noEmit
 pnpm.cmd build
 ```
+
+## Provider setup
+
+### Authentication email
+
+1. In Resend, add a sending domain you control. Publish the DNS records shown under Domains and wait for verification. Create a restricted sending key for this domain.
+2. In Supabase, open Authentication → Emails → SMTP Settings. Enable custom SMTP. Use sender name RenewCue and a sender address on the verified domain. Set host `smtp.resend.com`, port `465`, username `resend` and the Resend key as the SMTP password. Save it only in Supabase.
+3. Keep confirmation enabled. Disable link tracking for authentication emails. Review Authentication → Rate Limits against the provider quota. Changing hosts does not remove per-user cooldowns.
+4. In URL Configuration, allow the actual app origin with trailing slash. Use `http://localhost:3000/` for development. Test one recovery link in a private browser, set a new password, sign in, reload and sign out. Check Auth logs and the Resend delivery record before requesting another link.
+
+### Existing database
+
+The original project received the foundation SQL manually. From the repository root, use an authenticated Supabase CLI and check the linked project and migration list first. Only if all foundation objects already exist and the remote version is absent, record the version with the repair command below. It changes migration history only.
+
+```powershell
+npx.cmd supabase login
+npx.cmd supabase link --project-ref gjwlfmgxxlqvhmxadspl
+npx.cmd supabase migration list --linked
+npx.cmd supabase migration repair 20261207000100 --status applied --linked
+npx.cmd supabase migration list --linked
+```
+
+### WhatsApp Cloud API prerequisites
+
+1. In Meta for Developers, create a business app, select the WhatsApp use case and connect the business portfolio. Under WhatsApp → API Setup, select the test sender and record the WhatsApp Business Account ID and phone number ID.
+2. Add a consenting test recipient and complete Meta's verification. Leave test sending disabled until the account owner authorizes it. For production, register the business phone number, complete business verification as required and configure billing.
+3. In Business Settings, assign the app and WhatsApp account to a system user. Grant messaging access with `whatsapp_business_messaging`. Use `whatsapp_business_management` only for account or template management. Keep the access token, app secret and a random webhook verification token in server-side secrets.
+4. In WhatsApp Manager → Message templates, submit utility templates for renewals, trial endings and cancellation cutoffs. Submit separate priced and unpriced versions in the appropriate languages. Omit unknown deadlines and use the approved template names, parameter order and locale codes. Use an authentication template for verification codes.
+5. Once an HTTPS callback is deployed, set it in WhatsApp → Configuration, verify the challenge and subscribe to the messages field for the business account. Require HMAC-SHA256 validation of the raw body using the app secret before accepting statuses. No callback is deployed by this checkout.
+
+### Gmail prerequisites
+
+Enable Gmail API in Google Cloud. Configure Google Auth Platform branding, audience, authorized domains and test users. Create a Web OAuth client and register the exact deployed callback after implementation. Use Gmail read-only access for message extraction. This is a restricted scope. Public distribution requires Google's applicable verification and server-side handling may require an independent security assessment. Keep the OAuth client secret and refresh-token encryption key outside the browser.
 
 ## Roadmap
 

@@ -255,6 +255,7 @@ export function SettingsScreen({ section }: { section?: string }) {
           </li>
         </ul>
         <div className="mt-6 flex flex-wrap gap-2">
+          {!settings.demoProfile && <Button onClick={store.choosePassword}>Change password</Button>}
           <Button icon={<IconLogout size={18} />} onClick={signOut}>
             Sign out
           </Button>

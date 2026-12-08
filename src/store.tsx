@@ -327,11 +327,17 @@ function useStoreValue() {
       setState(emptyState("failed"));
     }
   }, [goLanding]);
+  const passwordOrigin = useRef<"onboarding" | "app">("onboarding");
   const choosePassword = useCallback(() => {
-    if (owner.current && stateRef.current.phase === "onboarding") {
-      setState(emptyState("recovery"));
+    if (owner.current && ["onboarding", "app"].includes(stateRef.current.phase)) {
+      passwordOrigin.current = stateRef.current.phase === "app" ? "app" : "onboarding";
+      setState(s => ({ ...s, phase: "recovery" }));
     }
   }, []);
+  const cancelPassword = useCallback(() => {
+    if (!stateRef.current.settings.email) return signOut();
+    setState(s => ({ ...s, phase: passwordOrigin.current }));
+  }, [signOut]);
   const startDemo = useCallback(() => {
     if (owner.current) return;
     scrolls.current = {};
@@ -394,6 +400,7 @@ function useStoreValue() {
       goSignIn,
       authError,
       choosePassword,
+      cancelPassword,
       finishOnboarding,
       resetSample,
       deleteAccount,

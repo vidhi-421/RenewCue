@@ -1,3 +1,4 @@
+import { readSubscriptions, writeSubscription, removeSubscription } from "./lib/services/subscriptions";
 import { useEffect } from "react";
 import { getSupabase } from "./lib/supabase";
 import { completeProfile, loadAccount } from "./lib/services/account";
@@ -98,32 +99,42 @@ function useStoreValue() {
   const openCue = useCallback((id: string) => setState((s) => ({ ...s, cue: id })), []);
   const closeCue = useCallback(() => setState((s) => ({ ...s, cue: null })), []);
 
-  const upsertService = useCallback((svc: Service) => {
-    setState((s) => {
-      const exists = s.services.some((x) => x.id === svc.id);
-      return {
+  const writing = useRef(false);
+  const upsertService = useCallback(async (service: Service, remove = false) => {
+    const current = stateRef.current;
+    const user = owner.current;
+    const request = version.current;
+    if (writing.current || current.phase !== "app" || (!user && !current.settings.demoProfile)) return;
+    const existing = current.services.some(x => x.id === service.id);
+    writing.current = true;
+    try {
+      let saved = service;
+      if (user) {
+        if (remove) await removeSubscription(user, service.id);
+        else saved = await writeSubscription(user, service, existing);
+      }
+      if (version.current !== request) return;
+      setState(s => ({
         ...s,
-        services: exists
-          ? s.services.map((x) => (x.id === svc.id ? svc : x))
-          : [...s.services, svc],
-      };
-    });
-  }, []);
+        services: remove ? s.services.filter(x => x.id !== service.id)
+          : existing ? s.services.map(x => x.id === service.id ? saved : x)
+          : [...s.services, saved],
+      }));
+      return saved.id;
+    } catch {
+      if (version.current === request) toast("Could not confirm the change. Refresh to check your subscriptions.", "neutral");
+    } finally {
+      writing.current = false;
+    }
+  }, [toast]);
 
   const updateService = useCallback((id: string, patch: Partial<Service>, historyText?: string) => {
-    setState((s) => ({
-      ...s,
-      services: s.services.map((x) =>
-        x.id === id
-          ? {
-              ...x,
-              ...patch,
-              history: historyText ? [event(historyText), ...x.history] : x.history,
-            }
-          : x,
-      ),
-    }));
-  }, []);
+    const previous = stateRef.current.services.find(s => s.id === id);
+    if (previous) return upsertService({
+      ...previous, ...patch,
+      history: historyText ? [event(historyText), ...previous.history] : previous.history,
+    });
+  }, [upsertService]);
 
   const saveReminder = useCallback(
     (
@@ -160,11 +171,11 @@ function useStoreValue() {
   );
 
   const confirmReview = useCallback(
-    (id: string, chosen: { nextCharge: string; cutoff: string | null }) => {
+    async (id: string, chosen: { nextCharge: string; cutoff: string | null }) => {
       const newId = "svc-" + Date.now().toString(36);
-      setState((s) => {
+      const s = stateRef.current;
         const r = s.reviews.find((x) => x.id === id);
-        if (!r) return s;
+        if (!r) return;
         const tz = s.settings.timezone;
         const dv = (date: string): DateVal => ({ date, time: null, tz });
         const svc: Service = {
@@ -202,13 +213,9 @@ function useStoreValue() {
             },
           ],
         };
-        return {
-          ...s,
-          services: [...s.services, svc],
-          reviews: s.reviews.filter((x) => x.id !== id),
-        };
-      });
-      return newId;
+      const saved = await upsertService(svc);
+      if (saved) setState(current => ({ ...current, reviews: current.reviews.filter(x => x.id !== id) }));
+      return saved;
     },
     [],
   );
@@ -285,6 +292,8 @@ function useStoreValue() {
             next.settings.defaultLead = days === 3 || days === 7 ? days : 1;
             next.settings.channels = { email: preferences.email_enabled, inApp: preferences.in_app_enabled, whatsapp: false };
           }
+          if (profile?.onboarding_completed) next.services = await readSubscriptions(id);
+          if (request !== version.current) return;
           setAccountClock(next.settings.timezone);
           setState(next);
         } catch {

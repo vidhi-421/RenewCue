@@ -167,7 +167,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     return e
   }
 
-  const submit = (ev: React.FormEvent) => {
+  const submit = async (ev: React.FormEvent) => {
     ev.preventDefault()
     if (readingLogo) return
     const e = validate()
@@ -180,8 +180,9 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     const id = editing?.id ?? `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`
     const history = editing ? [...diffHistory(editing, preview), ...editing.history] : [event('Added manually')]
     const svc: Service = { ...preview, id, name, history }
-    upsertService(svc)
-    navigate({ name: 'detail', id, from: 'upcoming' })
+    const saved = await upsertService(svc)
+    if (!saved) return
+    navigate({ name: 'detail', id: saved, from: 'upcoming' })
     const r = reminderFor(svc, settings)
     toast(`${name} saved${r.state === 'scheduled' ? ` · reminder ${r.when}` : ''}`)
   }

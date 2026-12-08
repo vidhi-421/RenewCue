@@ -25,7 +25,7 @@ The screenshots use the fictional demo profile and its fixed calendar date.
 
 | Area | Available today | In development |
 | --- | --- | --- |
-| Subscriptions | Add and edit trials and paid plans, search, sort, track status and choose custom logos. Changes live in browser memory and clear on refresh. | Account-backed subscription history and logo storage |
+| Subscriptions | Add and edit trials and paid plans, search, sort, track status and choose custom logos. Signed-in accounts now load and save subscriptions through Supabase. Demo changes clear on refresh. | Live persistence verification. Custom icons and owner-editable history currently use subscription source metadata. |
 | Spending | Monthly estimates for known prices, grouped by currency | Persistent reporting |
 | Accounts | Live email confirmation, profile creation, timezone and preferences persistence, and logout verified. Signed-in users can change their password in Settings. | Complete password recovery and repeat-login validation, configure production SMTP |
 | Reminders | Preview English or Hinglish messages and calculate reminders 1, 3 or 7 days ahead. A known cancellation cutoff takes priority. | Scheduled delivery, retries and receipts |

@@ -7,7 +7,7 @@ import { Button, Dialog, Fact, SectionLabel, StatusTag, cx, useModal } from '../
 import { IconArrowLeft, IconBell, IconExternal, IconPencil, IconPlay, IconRefresh, IconSpark } from '../components/icons'
 
 export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 'services' | 'settings' }) {
-  const { services, settings, navigate, openSheet, updateService, openCue, toast, cue } = useStore()
+  const { services, settings, navigate, openSheet, upsertService, updateService, openCue, toast, cue } = useStore()
   const s = services.find((x) => x.id === id)
   const [handoff, setHandoff] = useState<'idle' | 'confirm-open' | 'away' | 'ask'>('idle')
 
@@ -26,12 +26,12 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
   const anchor = anchorOf(s)
   const backTo = from ?? 'upcoming'
   const backLabel = { upcoming: 'Upcoming', services: 'All services', settings: 'Settings' }[backTo]
-  const host = s.providerUrl.split('/')[0] || 'the provider'
+  const host = s.providerUrl.replace(/^https?:\/\//i, '').split('/')[0] || 'the provider'
   const amount = s.amount != null ? fmtMoney(s.amount, s.currency) : null
   const chargeWord = s.plan === 'trial' ? 'First charge' : 'Next charge'
 
-  const markCancelled = () => {
-    updateService(s.id, { status: 'cancelled', whatsapp: false }, 'Marked cancelled · pending reminders cleared')
+  const markCancelled = async () => {
+    if (!await updateService(s.id, { status: 'cancelled', whatsapp: false }, 'Marked cancelled · pending reminders cleared')) return
     setHandoff('idle')
     const f = forecast(services.map((x) => (x.id === s.id ? { ...x, status: 'cancelled' as const } : x)))
     const total = f.totals.map(([c, v]) => fmtMoney(v, c)).join(' + ') || fmtMoney(0, 'INR')
@@ -194,6 +194,9 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
         </dl>
       </section>
 
+      {!settings.demoProfile && <Button variant="quiet" className="text-error" onClick={async () => {
+        if (window.confirm('Delete this tracking record and its history? Your provider subscription will continue.') && await upsertService(s, true)) navigate({ name: 'services' })
+      }}>Delete tracking record</Button>}
       <section aria-labelledby="history" className="mt-10">
         <div id="history">
           <SectionLabel>Recent changes</SectionLabel>

@@ -72,13 +72,14 @@ export function EmailReviewScreen({ id }: { id: string }) {
     : null
   const rem = preview ? reminderFor(preview, settings) : null
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!chosenCharge) {
       setError('Choose which date is the next charge.')
       requestAnimationFrame(() => errRef.current?.focus())
       return
     }
-    const newId = confirmReview(r.id, { nextCharge: chosenCharge, cutoff })
+    const newId = await confirmReview(r.id, { nextCharge: chosenCharge, cutoff })
+    if (!newId) return
     const left = reviews.length - 1
     navigate({ name: 'detail', id: newId, from: 'upcoming' })
     toast(`${r.name} added with next charge ${fmtDay(chosenCharge)} · ${left === 0 ? 'no emails left to review' : `${left} left to review`}`)

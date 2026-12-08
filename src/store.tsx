@@ -327,6 +327,11 @@ function useStoreValue() {
       setState(emptyState("failed"));
     }
   }, [goLanding]);
+  const choosePassword = useCallback(() => {
+    if (owner.current && stateRef.current.phase === "onboarding") {
+      setState(emptyState("recovery"));
+    }
+  }, []);
   const startDemo = useCallback(() => {
     if (owner.current) return;
     scrolls.current = {};
@@ -388,6 +393,7 @@ function useStoreValue() {
       goLanding,
       goSignIn,
       authError,
+      choosePassword,
       finishOnboarding,
       resetSample,
       deleteAccount,

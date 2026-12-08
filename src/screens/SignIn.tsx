@@ -8,7 +8,7 @@ import { IconArrowLeft } from '../components/icons'
 type Mode = 'signin' | 'create' | 'reset' | 'sent' | 'recovery'
 
 export function SignIn() {
-  const { phase, authError, signOut, goLanding, startDemo } = useStore()
+  const { phase, authError, signOut, goSignIn, goLanding, startDemo } = useStore()
   const recovering = phase === 'recovery'
   const back = recovering ? signOut : goLanding
   const [mode, setMode] = useState<Mode>(recovering ? 'recovery' : 'signin')
@@ -43,11 +43,12 @@ export function SignIn() {
     try {
       const auth = getSupabase().auth
       const address = email.trim()
-      const redirectTo = location.origin + location.pathname
+      const redirectTo = location.origin + "/"
       if (mode === 'recovery') {
         const { error } = await auth.updateUser({ password })
         if (error) throw error
         await signOut()
+        goSignIn()
       } else if (mode === 'signin') {
         const { error } = await auth.signInWithPassword({ email: address, password })
         if (error) throw error
@@ -60,7 +61,9 @@ export function SignIn() {
         switchTo('sent')
       }
     } catch (error) {
-      setErrors({ form: error instanceof Error ? error.message : 'Please try again.' })
+      setErrors({ form: error instanceof Error && 'code' in error && error.code === 'invalid_credentials'
+        ? 'Email or password incorrect. Use Forgot password to set a new password.'
+        : error instanceof Error ? error.message : 'Please try again.' })
       errRef.current?.focus()
     } finally {
       setBusy(false)

@@ -1,3 +1,4 @@
+import { ServiceLogo } from './ServiceLogo'
 import { fmtDateVal, fmtDowDay } from '../lib/dates'
 import { FREQ_LABEL, fmtMoney, priceLabel, reminderFor } from '../lib/reminders'
 import type { Service, Settings } from '../lib/types'
@@ -177,17 +178,15 @@ export function SubscriptionCard({
   return (
     <li
       className={cx(
-        'group relative flex flex-col rounded-[16px] border bg-surface transition-[border-color,box-shadow]',
-        selected ? 'border-primary/40 bg-lavender' : 'border-line hover:border-line-strong hover:shadow-[0_8px_24px_-18px_rgb(36_33_45/0.35)]',
+        'group relative flex flex-col rounded-[8px] border bg-surface transition-[border-color,box-shadow]',
+        selected ? 'border-primary/40 bg-lavender' : 'border-line hover:border-line-strong',
       )}
     >
       <div className="flex items-start gap-3 px-4 pt-4">
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-lavender font-heading text-[15px] font-semibold text-primary">
-          {s.name.charAt(0)}
-        </span>
+        <ServiceLogo {...s} />
         <div className="min-w-0 flex-1">
           <h3 className="text-[16px] leading-[22px] font-semibold break-words">
-            <button type="button" onClick={onOpen} className="text-left after:absolute after:inset-0 after:rounded-[16px] after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
+            <button type="button" onClick={onOpen} className="text-left font-bold after:absolute after:inset-0 after:rounded-[8px] after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-primary">
               {s.name}
             </button>
           </h3>

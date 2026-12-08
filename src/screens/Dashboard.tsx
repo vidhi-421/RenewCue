@@ -1,3 +1,4 @@
+import { ServiceLogo } from "../components/ServiceLogo";
 import { useState } from "react";
 import { useStore } from "../store";
 import { fmtDay, fmtLong, TODAY, daysFromToday, msToLocal } from "../lib/dates";
@@ -14,67 +15,7 @@ import {
 } from "../components/icons";
 
 const panel = "rounded-[10px] border border-line bg-white shadow-[0_2px_4px_#24123104]";
-function Mark({ name }: { name: string }) {
-  const shape: Record<string, React.ReactNode> = {
-    Spotify: (
-      <>
-        <circle cx="22" cy="22" r="22" fill="#1ed760" />
-        <path
-          d="M8 16Q23 11 36 18M10 23Q23 18 34 25M12 29Q22 25 31 31"
-          stroke="#101010"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-          fill="none"
-        />
-      </>
-    ),
-    Netflix: (
-      <>
-        <rect width="44" height="44" rx="10" />
-        <path fill="#b20710" d="M14 8h6v28l-6 1zM24 8h6v29l-6-1z" />
-        <path fill="#ed0714" d="M14 8h6l10 29-6-1z" />
-      </>
-    ),
-    "YouTube Premium": (
-      <>
-        <rect y="7" width="44" height="30" rx="9" fill="red" />
-        <path fill="white" d="M18 15v14l12-7z" />
-      </>
-    ),
-    "Study Desk": (
-      <>
-        <rect width="44" height="44" rx="10" fill="#2863ba" />
-        <path fill="white" d="M5 18l17-8 17 8-17 8zm7 5 10 5 10-5v7q-10 7-20 0z" />
-      </>
-    ),
-    "Film Club": (
-      <>
-        <rect width="44" height="44" rx="10" fill="#fa6743" />
-        <path fill="white" d="M16 11v22l17-11z" />
-      </>
-    ),
-    "Pixel Sketch Pro": (
-      <>
-        <rect width="44" height="44" rx="10" fill="#212239" />
-        <path fill="#ffca50" d="M6 18l7-8h18l7 8-16 17z" />
-        <path fill="#ff9142" d="M6 18h32L22 35z" />
-        <path fill="#ffe19b" d="M15 18l7-8 7 8-7 17z" />
-      </>
-    ),
-  };
-  return (
-    <svg aria-hidden viewBox="0 0 44 44" className="size-11 shrink-0">
-      {shape[name] ?? (
-        <>
-          <rect width="44" height="44" rx="10" fill="#eeeaf6" />
-          <text x="22" y="29" textAnchor="middle" fontSize="20">
-            {name[0]}
-          </text>
-        </>
-      )}
-    </svg>
-  );
-}
+
 export function Dashboard() {
   const { services, settings, navigate, route, openSheet } = useStore();
   const [query, setQuery] = useState("");
@@ -190,7 +131,7 @@ export function Dashboard() {
           <section className="grid grid-cols-2 gap-3 @min-[728px]:grid-cols-4">
             {stats.map(({ label, value, note, Icon }) => (
               <div key={label} className={panel + " p-4"}>
-                <div className="flex items-center justify-between gap-1 text-ink text-[13px] [&_svg]:shrink-0 [&_svg]:text-muted">
+                <div className="flex items-center justify-between gap-1 text-ink text-[13px] [&_svg]:shrink-0 [&_svg]:text-primary">
                   {label}
                   <Icon size={18} />
                 </div>
@@ -249,23 +190,23 @@ export function Dashboard() {
               <button
                 key={s.id}
                 className={
-                  panel + " flex flex-wrap items-center gap-4 p-4 text-left hover:border-primary"
+                  panel + " flex flex-wrap items-center gap-4 p-4 text-left hover:border-lilac"
                 }
                 onClick={reminders ? editReminder : manage}
               >
                 <span className="w-28">{dateLabel((reminders ? rem : date)!)}</span>
-                <Mark name={s.name} />
-                <span className="mr-auto text-ink">{s.name}</span>
+                <ServiceLogo {...s} />
+                <span className="mr-auto font-heading font-bold text-title">{s.name}</span>
                 <IconArrowRight />
               </button>
             );
           return (
             <article
               key={s.id}
-              className={panel + " relative flex flex-col p-4 @min-[930px]:p-[18px]"}
+              className="relative flex min-w-0 flex-col rounded-[8px] border border-line bg-white px-4 pt-4 pb-2"
             >
               <div className="flex items-center gap-3">
-                <Mark name={s.name} />
+                <ServiceLogo {...s} />
                 <div className="min-w-0">
                   <h3 className="truncate text-base" title={s.name}>
                     {s.name}
@@ -308,14 +249,14 @@ export function Dashboard() {
                   </div>
                 </details>
               </div>
-              <div className="my-3 flex flex-wrap items-baseline gap-1.5">
-                <strong className="font-heading text-[22px] leading-7 text-ink">
+              <div className="my-2.5 flex flex-wrap items-baseline gap-1.5 text-[13px]">
+                <strong className="font-heading text-xl leading-7 tabular-nums text-title [overflow-wrap:anywhere]">
                   {s.amount == null ? "Price unknown" : fmtMoney(s.amount, s.currency)}
                 </strong>
                 {s.frequency && <span>/ {s.frequency.replace(/ly$/, "")}</span>}
                 {s.plan === "trial" && " after trial"}
               </div>
-              <div className="mb-4 grid gap-2 border-t border-line pt-3 text-[13px]">
+              <div className="mb-1.5 grid gap-1.5 border-t border-line pt-2.5 text-[13px] leading-5">
                 {(
                   [
                     [
@@ -330,15 +271,15 @@ export function Dashboard() {
                   <div key={label} className="flex items-center gap-2">
                     <Icon size={16} />
                     {label}
-                    <span className="ml-auto text-ink">{d ? dateLabel(d) : "—"}</span>
+                    <span className="ml-auto text-right tabular-nums text-title">{d ? dateLabel(d) : "—"}</span>
                   </div>
                 ))}
               </div>
               <button
-                className="mt-auto flex w-full items-center justify-center gap-2 rounded-lg border border-lavender-strong bg-[#faf7ff] py-2.5 text-[13px] text-primary hover:bg-lavender"
+                className="mt-auto inline-flex min-h-9 items-center gap-1.5 self-start text-[13px] text-primary hover:text-primary-press hover:underline underline-offset-4"
                 onClick={manage}
               >
-                Manage Subscription
+                Manage subscription
                 <IconArrowRight size={16} />
               </button>
             </article>

@@ -1,3 +1,4 @@
+import { ServiceLogo } from '../components/ServiceLogo'
 import { useEffect, useRef, useState } from 'react'
 import { event, useStore } from '../store'
 import { TODAY, fmtDateVal, toMs } from '../lib/dates'
@@ -106,6 +107,9 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
   const { settings, services, upsertService, navigate, toast } = useStore()
   const tz = settings.timezone
   const [d, setD] = useState<Draft>(() => draftFrom(editing, tz, prefillName))
+  const [customLogo, setCustomLogo] = useState(editing?.customLogo)
+  const [logoError, setLogoError] = useState('')
+  const [readingLogo, setReadingLogo] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const summaryRef = useRef<HTMLDivElement>(null)
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
@@ -128,6 +132,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     sendTime: editing?.sendTime ?? '09:00',
     whatsapp: editing?.whatsapp ?? false,
     providerUrl: d.providerUrl,
+    customLogo,
     source: editing?.source ?? { kind: 'manual' },
     history: editing?.history ?? [],
   }
@@ -156,6 +161,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
+    if (readingLogo) return
     const e = validate()
     setErrors(e)
     if (Object.keys(e).length) {
@@ -196,6 +202,49 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
       <Field label="Service name" htmlFor="f-name" error={errors.name}>
         <Input id="f-name" value={d.name} invalid={!!errors.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" placeholder="e.g. Study Desk" />
       </Field>
+      <div className="flex items-center gap-3">
+        <ServiceLogo name={d.name} providerUrl={d.providerUrl} customLogo={customLogo} />
+        <div className="min-w-0">
+          <label className="relative inline-block cursor-pointer rounded font-heading text-support font-semibold text-primary focus-within:outline-2">
+            {readingLogo ? 'Reading logo…' : customLogo ? 'Replace logo' : 'Upload logo (optional)'}
+            <input className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={readingLogo}
+              onChange={async e => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                setLogoError('')
+                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2097152) {
+                  setLogoError('Choose a PNG, JPG or WebP up to 2 MB.')
+                  return
+                }
+                setReadingLogo(true)
+                try {
+                  const image = await createImageBitmap(file)
+                  try {
+                    const canvas = document.createElement('canvas')
+                    const scale = Math.min(1, 144 / Math.max(image.width, image.height))
+                    canvas.width = Math.max(1, Math.round(image.width * scale))
+                    canvas.height = Math.max(1, Math.round(image.height * scale))
+                    const context = canvas.getContext('2d')
+                    if (!context) throw new Error()
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+                    setCustomLogo(canvas.toDataURL('image/png'))
+                  } finally {
+                    image.close()
+                  }
+                } catch {
+                  setLogoError('This image could not be read. Choose another file.')
+                } finally {
+                  setReadingLogo(false)
+                }
+              }}
+            />
+          </label>
+          {customLogo && <button type="button" disabled={readingLogo} className="ml-3 text-support text-muted" onClick={() => { setCustomLogo(undefined); setLogoError('') }}>Remove</button>}
+          <p className="text-caption text-muted">PNG, JPG or WebP · up to 2 MB</p>
+          {logoError && <p role="alert" className="text-caption text-error">{logoError}</p>}
+        </div>
+      </div>
 
       <fieldset>
         <legend className="mb-1.5 text-support font-medium">Plan</legend>

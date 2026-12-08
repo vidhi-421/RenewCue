@@ -32,9 +32,9 @@ export function CueMark({
 }) {
   const arcs = [
     // Violet, lilac and a small baby-pink accent
-    { r: 44, color: '#7438D1', dash: '62 38', start: -40 },
-    { r: 36, color: '#A66AFF', dash: '44 56', start: 110 },
-    { r: 28, color: '#FFA8D2', dash: '18 82', start: 230 },
+    { r: 44, color: '#6c44d9', dash: '62 38', start: -40 },
+    { r: 36, color: '#9671f6', dash: '44 56', start: 110 },
+    { r: 28, color: '#bca6ff', dash: '18 82', start: 230 },
   ]
   return (
     <svg
@@ -63,7 +63,7 @@ export function CueMark({
           </g>
         </g>
       ))}
-      <text x="50" y="57" textAnchor="middle" fontFamily="Poppins, sans-serif" fontWeight="500" fontSize="19" fill="#24212D">
+      <text x="50" y="57" textAnchor="middle" fontFamily="Poppins, sans-serif" fontWeight="700" fontSize="19" fill="#584575">
         cue
       </text>
     </svg>
@@ -140,12 +140,12 @@ export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false" className={className}>
       {/* bowl */}
-      <path d="M21.5 15.5A7.5 7.5 0 1 1 14 8a7.5 7.5 0 0 1 7.5 7.5Z" stroke="#6D28CE" strokeWidth="4.5" />
+      <path d="M21.5 15.5A7.5 7.5 0 1 1 14 8a7.5 7.5 0 0 1 7.5 7.5Z" stroke="#6c44d9" strokeWidth="4.5" />
       {/* ribbon stem */}
-      <path d="M21.5 9.5V25" stroke="#6D28CE" strokeWidth="4.5" strokeLinecap="butt" />
+      <path d="M21.5 9.5V25" stroke="#6c44d9" strokeWidth="4.5" strokeLinecap="butt" />
       {/* pink fold at the ribbon end */}
       <g className="logo-fold">
-        <path d="M19.25 25H23.75L27.5 29.5H19.25Z" fill="#FFA8D2" />
+        <path d="M19.25 25H23.75L27.5 29.5H19.25Z" fill="#bca6ff" />
       </g>
     </svg>
   )

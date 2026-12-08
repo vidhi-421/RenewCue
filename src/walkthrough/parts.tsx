@@ -17,9 +17,9 @@ export function CueMark({
   className?: string
 }) {
   const arcs = [
-    { r: 44, color: '#6D28CE', dash: '62 38', start: -40, w: 5 },
-    { r: 36, color: '#B99AF0', dash: '48 52', start: 110, w: 5 },
-    { r: 28, color: '#FA9AD5', dash: '34 66', start: 220, w: 5 },
+    { r: 44, color: '#6c44d9', dash: '62 38', start: -40, w: 5 },
+    { r: 36, color: '#9671f6', dash: '48 52', start: 110, w: 5 },
+    { r: 28, color: '#bca6ff', dash: '34 66', start: 220, w: 5 },
   ]
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Cue" className={className}>
@@ -39,7 +39,7 @@ export function CueMark({
           />
         </g>
       ))}
-      <text x="50" y="57" textAnchor="middle" fontFamily="Instrument Serif, serif" fontStyle="italic" fontSize="24" fill="#291044">
+      <text x="50" y="57" textAnchor="middle" fontFamily="Instrument Serif, serif" fontStyle="italic" fontSize="24" fill="#584575">
         cue
       </text>
     </svg>
@@ -113,7 +113,7 @@ export function Progress({ step, total }: { step: number; total: number }) {
 /* ---------- Gradient stage behind the main preview ---------- */
 export function Stage({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx('rounded-[28px] bg-[linear-gradient(150deg,#EEE5FF_0%,#FFEDF7_55%,#FFDEE9_100%)] p-3 sm:p-5', className)}>
+    <div className={cx('rounded-[28px] bg-[linear-gradient(150deg,#ddd0ff_0%,#eee9ff_55%,#ddd0ff_100%)] p-3 sm:p-5', className)}>
       {children}
     </div>
   )

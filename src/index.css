@@ -11,27 +11,27 @@
   --font-heading: 'Poppins', ui-sans-serif, system-ui, sans-serif;
 
   /* Colour */
-  --color-canvas: #faf8ff; /* pearl lavender page background */
+  --color-canvas: #f5f2ff; /* pearl lavender page background */
   --color-surface: #ffffff;
-  --color-lavender: #f0e9ff; /* pale lavender: selected states */
-  --color-lavender-strong: #e2d3ff;
-  --color-baby: #ffdeef;
-  --color-blush: #ffe4ec;
-  --color-pink: #fa9ad5;
-  --color-lilac: #a66aff;
-  --color-halo: #dec8ff;
-  --color-cue-violet: #7438d1;
-  --color-cue-pink: #ffa8d2;
-  --color-glow: #e9dbff;
-  --color-primary: #6d28ce;
-  --color-primary-hover: #5f23b8;
-  --color-primary-press: #5521a6;
-  --color-ink: #24212d; /* important values: figures, dates, field text */
-  --color-title: #24212d; /* headings, section titles, card titles */
+  --color-lavender: #eee9ff; /* pale lavender: selected states */
+  --color-lavender-strong: #ddd0ff;
+  --color-baby: #eee9ff;
+  --color-blush: #f5f2ff;
+  --color-pink: #bca6ff;
+  --color-lilac: #9671f6;
+  --color-halo: #ddd0ff;
+  --color-cue-violet: #6c44d9;
+  --color-cue-pink: #bca6ff;
+  --color-glow: #eae2ff;
+  --color-primary: #6c44d9;
+  --color-primary-hover: #5834b8;
+  --color-primary-press: #4b2e83;
+  --color-ink: #584575; /* important values: figures, dates, field text */
+  --color-title: #584575; /* headings, section titles, card titles */
   --color-muted: #625b70;
-  --color-faint: #8f8298;
-  --color-line: #e8deed;
-  --color-line-strong: #d6c9de;
+  --color-faint: #746987;
+  --color-line: #e4dcf5;
+  --color-line-strong: #cbbce9;
   --color-error: #b0263f;
   --color-error-bg: #fdeef1;
   --color-success: #1f7a52;
@@ -60,17 +60,17 @@
   /* Walkthrough (Cue demo) palette and type */
   /* Legacy alias used by headline classes: Poppins */
   --font-serif: 'Poppins', ui-sans-serif, system-ui, sans-serif;
-  --color-wt-canvas: #fffcff;
-  --color-wt-lavender: #eee5ff;
-  --color-wt-blush: #ffedf7;
-  --color-wt-baby: #ffdee9;
-  --color-wt-violet: #6d28ce;
-  --color-wt-violet-press: #5a1fb0;
-  --color-wt-lilac: #b99af0;
-  --color-wt-pink: #fa9ad5;
-  --color-wt-plum: #291044;
-  --color-wt-soft: #6b5a80;
-  --color-wt-line: #eadff5;
+  --color-wt-canvas: #f5f2ff;
+  --color-wt-lavender: #ddd0ff;
+  --color-wt-blush: #eee9ff;
+  --color-wt-baby: #ddd0ff;
+  --color-wt-violet: #6c44d9;
+  --color-wt-violet-press: #4b2e83;
+  --color-wt-lilac: #9671f6;
+  --color-wt-pink: #bca6ff;
+  --color-wt-plum: #584575;
+  --color-wt-soft: #625b70;
+  --color-wt-line: #e4dcf5;
 }
 
 @layer base {
@@ -95,14 +95,17 @@
   h2 em {
     font-style: normal;
   }
-  /* H1/H2 700, H3 600, all in purple charcoal */
-  /* Headings: Poppins 700 in purple charcoal */
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     font-family: var(--font-heading);
     color: var(--color-title);
     font-weight: 700;
+  }
+  button {
+    font-family: var(--font-heading);
+    font-weight: 600;
   }
   :focus-visible {
     outline: 2px solid var(--color-primary);
@@ -154,20 +157,26 @@
   animation: rc-spin 900ms linear infinite;
 }
 
-/* Quiet lavender wash for in-app previews: fades into the pearl canvas. */
-.bg-signature {
-  background-color: #faf8ff;
-  background-image: radial-gradient(ellipse 70% 65% at 50% 50%, #f0e9ff 0%, rgb(240 233 255 / 0) 100%);
-}
-/* Landing: soft radial glow behind the renewal slip, #E9DBFF centre to #FAF8FF edges. */
-.glow-slip {
-  background-image: radial-gradient(ellipse 50% 50% at 50% 50%, #e9dbff 0%, #f1e9ff 45%, #faf8ff 100%);
-}
-/* Ask Cue: brighter lilac halo behind the arcs. */
+.bg-signature,
 .cue-halo {
-  background-color: #faf8ff;
-  background-image: radial-gradient(circle at 50% 42%, #dec8ff 0%, rgb(222 200 255 / 0.55) 28%, rgb(250 248 255 / 0) 62%);
+  background-color: var(--color-canvas);
 }
+.glow-slip {
+  background-image: radial-gradient(ellipse at center, var(--color-glow), transparent 70%);
+}
+
+@layer utilities {
+  .bg-canvas.text-ink { color: var(--color-muted); }
+  :is(h1, h2, h3, h4, .font-heading.text-service, strong.font-heading) {
+    color: var(--color-title);
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+  button.bg-primary:hover:enabled {
+    box-shadow: inset 0 0 0 2px var(--color-lilac);
+  }
+}
+
 /* Logo: the folded corner lifts on hover or keyboard focus. */
 .logo-fold {
   transform-box: fill-box;
@@ -190,7 +199,7 @@
 .cue-listen { animation: cue-listen 1.6s linear infinite; transform-box: view-box; transform-origin: 50% 50%; }
 @keyframes src-flash {
   0%, 100% { background-color: transparent; }
-  30% { background-color: #ffdeef; }
+  30% { background-color: #eee9ff; }
 }
 .src-flash { animation: src-flash 1100ms ease-out; border-radius: 4px; }
 

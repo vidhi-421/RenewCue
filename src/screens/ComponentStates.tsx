@@ -29,23 +29,23 @@ function Cell({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const COLORS = [
-  ['Pearl lavender canvas', '#FAF8FF', 'bg-canvas'],
+  ['Pearl lavender canvas', '#f5f2ff', 'bg-canvas'],
   ['Surface', '#FFFFFF', 'bg-surface'],
-  ['Pale lavender (selected)', '#F0E9FF', 'bg-lavender'],
-  ['Lilac halo', '#DEC8FF', 'bg-halo'],
-  ['Cue violet', '#7438D1', 'bg-cue-violet'],
-  ['Cue pink accent', '#FFA8D2', 'bg-cue-pink'],
-    ['Baby pink', '#FFDEEF', 'bg-baby'],
-  ['Bright pink', '#FA9AD5', 'bg-pink'],
-  ['Lilac', '#A66AFF', 'bg-lilac'],
-  ['Primary violet', '#6D28CE', 'bg-primary'],
-  ['Primary pressed', '#5521A6', 'bg-primary-press'],
-  ['Headings & figures', '#24212D', 'bg-title'],
+  ['Pale lavender', '#eee9ff', 'bg-lavender'],
+  ['Lilac halo', '#ddd0ff', 'bg-halo'],
+  ['Cue violet', '#6c44d9', 'bg-cue-violet'],
+  ['Cue lavender accent', '#bca6ff', 'bg-cue-pink'],
+    ['Light lavender', '#eee9ff', 'bg-baby'],
+  ['Soft lavender', '#bca6ff', 'bg-pink'],
+  ['Lilac', '#9671f6', 'bg-lilac'],
+  ['Primary violet', '#6c44d9', 'bg-primary'],
+  ['Primary pressed', '#4b2e83', 'bg-primary-press'],
+  ['Headings & figures', '#584575', 'bg-title'],
   ['Body & secondary text', '#625B70', 'bg-muted'],
-  ['Divider', '#E8DEED', 'bg-line'],
+  ['Divider', '#e4dcf5', 'bg-line'],
   ['Error', '#B0263F', 'bg-error'],
   ['Success', '#1F7A52', 'bg-success'],
-  ['Slip glow', 'Radial #E9DBFF → #FAF8FF', 'glow-slip'],
+  ['Slip tint', 'Radial #eae2ff → transparent', 'glow-slip'],
 ]
 
 export function ComponentStates() {
@@ -101,7 +101,7 @@ export function ComponentStates() {
       <Block title="Type variables · Instrument Serif + DM Sans">
         <div className="divide-y divide-line">
           <div className="flex items-baseline justify-between gap-4 py-2"><span className="font-serif text-heading">App heading</span><span className="text-caption text-muted">Instrument Serif 34/40</span></div>
-          <div className="flex items-baseline justify-between gap-4 py-2"><span className="font-heading text-service font-semibold">Service name</span><span className="text-caption text-muted">17/24 · 600</span></div>
+          <div className="flex items-baseline justify-between gap-4 py-2"><span className="font-heading text-service font-semibold">Service name</span><span className="text-caption text-muted">17/24 · 700</span></div>
           <div className="flex items-baseline justify-between gap-4 py-2"><span className="text-[15px]">Body text</span><span className="text-caption text-muted">15/22 · 400</span></div>
           <div className="flex items-baseline justify-between gap-4 py-2"><span className="text-support text-muted">Supporting text</span><span className="text-caption text-muted">14/20 · 400</span></div>
           <div className="flex items-baseline justify-between gap-4 py-2"><span className="text-[15px] tabular-nums">₹1,099 · 19 Nov · 5 pm</span><span className="text-caption text-muted">Tabular numerals</span></div>

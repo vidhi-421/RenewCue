@@ -16,11 +16,13 @@ export async function loadAccount() {
 
 export async function completeProfile(user_id: string, full_name: string, timezone: string) {
   const client = getSupabase()
-  await client.from('profiles').upsert({ user_id, full_name, timezone })
-    .select('user_id').single().throwOnError()
+  // A merge upsert would require UPDATE on the immutable owner column.
+  await client.from('profiles').upsert({ user_id, full_name, timezone }, {
+    onConflict: 'user_id', ignoreDuplicates: true,
+  }).throwOnError()
   await client.from('user_preferences').upsert({
     user_id, language: 'english', lead_days: 1, email_enabled: true, in_app_enabled: true,
   }, { ignoreDuplicates: true }).throwOnError()
-  await client.from('profiles').update({ onboarding_completed: true })
+  await client.from('profiles').update({ full_name, timezone, onboarding_completed: true })
     .eq('user_id', user_id).select('user_id').single().throwOnError()
 }

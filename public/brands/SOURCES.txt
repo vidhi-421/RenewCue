@@ -1,0 +1,7 @@
+Canva: Devicon v2.17.0, icons/canva/canva-original.svg (devicon-license.txt)
+https://github.com/devicons/devicon/tree/v2.17.0/icons/canva
+
+All other SVGs: Homarr Labs Dashboard Icons, Apache 2.0 (LICENSE.txt)
+https://github.com/homarr-labs/dashboard-icons/tree/a3b1928ca23eb004d33577c7473474aeb0d58bef/svg
+
+Brand marks belong to their respective owners and are used for service identification.

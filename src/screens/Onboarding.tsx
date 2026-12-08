@@ -5,7 +5,7 @@ import { Wordmark } from '../components/brand'
 import { Button, Field, Input, Select } from '../components/ui'
 
 export function Onboarding() {
-  const { settings, finishOnboarding, signOut } = useStore()
+  const { settings, finishOnboarding, choosePassword, signOut } = useStore()
   const [step, setStep] = useState<1 | 2>(1)
   const [name, setName] = useState(settings.name)
   const [busy, setBusy] = useState(false)
@@ -83,6 +83,7 @@ export function Onboarding() {
             </div>
           )}
         </div>
+        <Button variant="link" disabled={busy} onClick={choosePassword}>Set a new password</Button>
         <Button variant="link" disabled={busy} onClick={signOut}>Sign out</Button>
       </div>
     </div>

@@ -49,7 +49,7 @@ export function NavItem({
       aria-current={selected ? "page" : undefined}
       className={cx(
         "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-heading text-[14px] font-semibold transition-colors",
-        selected ? "bg-lavender text-primary" : "text-muted hover:bg-lavender/50 hover:text-ink",
+        selected ? "bg-lavender-strong text-primary-press" : "text-muted hover:bg-lavender/50 hover:text-ink",
       )}
     >
       <Icon />
@@ -143,7 +143,7 @@ export function PrototypeLinks({
       </button>
       <button
         type="button"
-        className={cx(link, componentsActive && "bg-lavender text-primary")}
+        className={cx(link, componentsActive && "bg-lavender-strong text-primary-press")}
         aria-current={componentsActive ? "page" : undefined}
         onClick={onComponents}
       >
@@ -173,14 +173,14 @@ export function BottomNav() {
             aria-current={sel ? "page" : undefined}
             onClick={() => navigate({ name: key } as Route)}
             className={cx(
-              "relative flex min-h-16 flex-col items-center justify-center gap-1 font-heading text-caption font-medium",
+              "relative flex min-h-16 flex-col items-center justify-center gap-1 font-heading text-caption font-semibold",
               sel ? "text-primary" : "text-muted",
             )}
           >
             <span
               className={cx(
                 "flex h-7 w-14 items-center justify-center rounded-full",
-                sel && "bg-lavender",
+                sel && "bg-lavender-strong",
               )}
             >
               <Icon size={20} />

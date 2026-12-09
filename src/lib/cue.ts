@@ -1,6 +1,8 @@
 import { fmtDateVal, fmtDay, fmtDowDay, fmtShortVal } from './dates'
 import { fmtMoney, messageFor, reminderFor, sendTimeFor, type Reminder } from './reminders'
 import type { LeadDays, Service, Settings } from './types'
+import { forecast } from './forecast'
+import { TODAY } from './dates'
 
 export type CueReply = {
   text: string
@@ -41,6 +43,12 @@ export function cueAnswer(s: Service, question: string, settings: Settings): Cue
   const src = sourceOf(s)
   const det = detailsOf(s)
   const amount = s.amount != null ? fmtMoney(s.amount, s.currency) : null
+
+  if (/forecast|predict|next (7|30|90|365) days/.test(q)) {
+    const days = Number(q.match(/\b(7|30|90|365)\b/)?.[1] ?? 30)
+    const result = forecast([s],TODAY,days)
+    return {text: result.omitted.length ? 'Add a confirmed amount and next billing date to forecast this subscription.' : `${s.name}: ${fmtMoney(result.totals[s.currency] ?? 0,s.currency)} over the next ${days} days, including today. Repeated charges require confirmed recurring billing. Prices are assumed unchanged.`,source:src,grounded:!result.omitted.length}
+  }
 
   if (s.status === 'cancelled')
     return { text: `${s.name} is marked cancelled, so RenewCue doesn’t expect a charge or send reminders for it.`, source: src, grounded: true }

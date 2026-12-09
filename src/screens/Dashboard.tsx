@@ -1,4 +1,5 @@
 import { payments } from '../lib/types'
+import { forecast } from '../lib/forecast'
 import { ServiceLogo } from "../components/ServiceLogo";
 import { useState } from "react";
 import { useStore } from "../store";
@@ -142,6 +143,16 @@ export function Dashboard() {
                 <p className="text-xs">{note}</p>
               </div>
             ))}
+          </section>
+          <section className={panel + ' mt-3 p-4'} aria-label="Expense forecast">
+            <h2 className="text-lg">Expense forecast</h2>
+            <div className="grid grid-cols-2 gap-3 mt-3 @min-[728px]:grid-cols-4">
+              {[7,30,90,365].map(days => {
+                const result = forecast(services, TODAY, days)
+                return <div key={days}><p className="text-xs">Next {days} days</p><strong className="text-ink">{Object.entries(result.totals).map(([currency,value]) => fmtMoney(value,currency as Currency)).join(' + ') || 'No known charges'}</strong>{result.omitted.length > 0 && <p className="text-xs">{result.omitted.length} missing amount or date</p>}</div>
+              })}
+            </div>
+            <p className="mt-2 text-xs">Includes today. Future repeats require confirmed recurring payments. Currencies stay separate. Estimates assume unchanged prices.</p>
           </section>
           <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg mr-auto">My subscriptions</h2>

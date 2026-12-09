@@ -375,10 +375,18 @@ function useStoreValue() {
     toast("Demo data restored", "neutral");
   }, [startDemo, toast]);
 
-  const deleteAccount = useCallback(() => {
+  const deleteAccount = useCallback(async () => {
     if (owner.current) {
-      toast("Account deletion is not deployed yet. Your account and data have not been deleted.", "neutral");
-      return;
+      const client = getSupabase()
+      const target = owner.current
+      const {data,error} = await client.auth.getUser()
+      if (error || data.user?.id !== target || owner.current !== target) return toast("Sign in again to confirm your account.", "neutral")
+      const result = await client.functions.invoke('delete-account',{body:{confirm:'DELETE MY ACCOUNT',target}})
+      if(result.error) return toast("Deletion could not be confirmed. Check your account before retrying.", "neutral")
+      if(owner.current !== target) return
+      owner.current = null
+      version.current++
+      await client.auth.signOut({scope:'local'})
     }
     setState({
       ...demoState(),

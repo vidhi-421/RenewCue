@@ -24,7 +24,7 @@ export type Service = {
   status: Status
   providerUrl: string
   customLogo?: string
-  source: { kind: 'manual' } | { kind: 'email'; sender: string; received: string; label: string }
+  source: { kind: 'manual'; importKey?: string } | { kind: 'email'; sender: string; received: string; label: string }
   /** null = follow the default from Settings */
   leadDays: LeadDays | null
   /** null = follow the default language from Settings */

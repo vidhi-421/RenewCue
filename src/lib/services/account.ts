@@ -21,7 +21,7 @@ export async function completeProfile(user_id: string, full_name: string, timezo
     onConflict: 'user_id', ignoreDuplicates: true,
   }).throwOnError()
   await client.from('user_preferences').upsert({
-    user_id, language: 'english', lead_days: 1, email_enabled: true, in_app_enabled: true,
+    user_id, language: 'english', lead_days: 1, email_enabled: false, in_app_enabled: false,
   }, { ignoreDuplicates: true }).throwOnError()
   await client.from('profiles').update({ full_name, timezone, onboarding_completed: true })
     .eq('user_id', user_id).select('user_id').single().throwOnError()

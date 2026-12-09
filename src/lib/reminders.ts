@@ -27,8 +27,9 @@ export function priceLabel(s: Pick<Service, 'amount' | 'currency' | 'frequency'>
 export type Anchor = { kind: 'cutoff' | 'charge' | 'trialEnd'; value: DateVal }
 
 /** The earliest date the person needs to act on. */
-export function anchorOf(s: Pick<Service, 'cutoff' | 'nextCharge' | 'trialEnd'>): Anchor | null {
+export function anchorOf(s: Pick<Service, 'cutoff' | 'nextCharge' | 'trialEnd'> & Partial<Pick<Service,'plan'>>): Anchor | null {
   if (s.cutoff) return { kind: 'cutoff', value: s.cutoff }
+  if (s.plan === 'trial' && s.trialEnd) return { kind: 'trialEnd', value: s.trialEnd }
   if (s.nextCharge) return { kind: 'charge', value: s.nextCharge }
   if (s.trialEnd) return { kind: 'trialEnd', value: s.trialEnd }
   return null
@@ -85,7 +86,7 @@ export function reminderFor(s: Service, settings: Settings): Reminder {
     ms = evening < anchorMs ? evening : NOW_MS + 3_600_000
   }
   const whatsapp = settings.channels.whatsapp && !!settings.phone?.verified && s.whatsapp
-  const channels = [whatsapp && 'WhatsApp', settings.channels.email && 'Email', settings.channels.inApp && 'In-app'].filter(
+  const channels = [whatsapp && 'WhatsApp'].filter(
     Boolean,
   ) as string[]
   if (!channels.length) return { state: 'noChannel' }

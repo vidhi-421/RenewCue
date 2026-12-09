@@ -146,6 +146,8 @@ export function Dashboard() {
           </section>
           <section className={panel + ' mt-3 p-4'} aria-label="Expense forecast">
             <h2 className="text-lg">Expense forecast</h2>
+{services.filter(s=>s.status==='active' && (s.plan==='trial'||s.history.find(h=>h.text.startsWith('Price changed from '))?.text.includes('· Increase of'))).map(s=><button key={s.id} className="block text-left text-sm text-primary mt-2" onClick={()=>navigate({name:'detail',id:s.id,from:'services'})}>{s.name} · {s.plan==='trial' ? 'Trial deadline '+(s.cutoff?.date||s.trialEnd?.date||s.nextCharge?.date||'unknown') : s.history.find(h=>h.text.includes('· Increase of'))?.text}</button>)}
+<details className="mt-2"><summary className="cursor-pointer">Next 30 days by charge</summary>{forecast(services,TODAY,30).charges.sort((a,b)=>a.date.localeCompare(b.date)).map(c=><p key={c.id+c.date}>{c.date} · {services.find(s=>s.id===c.id)?.name} · {fmtMoney(c.amount,c.currency as Currency)}</p>)}</details>
             <div className="grid grid-cols-2 gap-3 mt-3 @min-[728px]:grid-cols-4">
               {[7,30,90,365].map(days => {
                 const result = forecast(services, TODAY, days)

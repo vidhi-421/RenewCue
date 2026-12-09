@@ -58,7 +58,7 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
   const trial = /free trial/i.test(body)
 
   const yearMatch = body.match(/^date:.*?(20\d\d)/im)?.[1]
-  const year = Number(yearMatch ?? 2026)
+  const year = Number(yearMatch ?? new Date().getFullYear())
 
   // Split into sentences and classify each date by its context.
   const sentences = body.split(/(?<=[.!?])\s+|\n+/)
@@ -68,7 +68,7 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
     for (const m of sentence.matchAll(DATE_RE)) {
       const month = parseMonth(m[2])
       if (month < 0) continue
-      const iso = `${year}-${pad(month + 1)}-${pad(Number(m[1]))}`
+      const explicit = sentence.slice(m.index!+m[0].length).match(/^,?\s+(20\d{2})/); const iso = `${explicit?.[1] ?? year}-${pad(month + 1)}-${pad(Number(m[1]))}`
       if (/^date:/i.test(sentence)) continue
       if (/(billing|charge|renew|payment)/i.test(sentence))
         charge.push({ date: iso, sentence, label: `Stated as “${sentence.match(/(next billing date|next charge|renews|payment)/i)?.[0] ?? 'billing'}”` })
@@ -98,10 +98,10 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
   return {
     kind: 'parsed',
     review: {
-      id: `review-${Date.now()}`,
+      id: crypto.randomUUID(),
       name,
       sender,
-      received: yearMatch ? `${year}-11-15` : '2026-11-16',
+      received: body.match(/^date:\s*(20\d\d-\d\d-\d\d)/im)?.[1] ?? new Date().toISOString().slice(0,10),
       plan: trial ? 'trial' : 'paid',
       amount,
       currency,

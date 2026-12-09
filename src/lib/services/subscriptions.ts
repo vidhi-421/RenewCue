@@ -27,7 +27,7 @@ export function decodeSubscription(row: Row): Service {
     providerUrl: row.provider_url ?? '',
     source: source.kind === 'email'
       ? { kind: 'email', sender: String(source.sender), received: String(source.received), label: String(source.label) }
-      : { kind: 'manual' },
+      : { kind: 'manual', importKey: typeof source.importKey === 'string' ? source.importKey : undefined },
     language: row.language as Service['language'], leadDays: row.lead_days as Service['leadDays'],
     sendTime: row.send_time.slice(0, 5), whatsapp: row.whatsapp_enabled,
     payment: source.payment && Object.prototype.hasOwnProperty.call(payments, source.payment) ? source.payment : 'unknown',

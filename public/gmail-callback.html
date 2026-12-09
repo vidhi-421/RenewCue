@@ -1,0 +1,10 @@
+<!doctype html><meta name="referrer" content="no-referrer"><title>RenewCue Gmail</title>
+<p>Return to RenewCue to check your connection.</p>
+<script>
+const params=new URLSearchParams(location.search)
+history.replaceState(null,'',location.pathname)
+if(window.opener){
+ window.opener.postMessage({type:'gmail',code:params.get('code'),state:params.get('state')},location.origin)
+ window.close()
+}
+</script>

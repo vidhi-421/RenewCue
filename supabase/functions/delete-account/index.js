@@ -1,3 +1,4 @@
+import {disconnect} from '../_shared/mail-store.mjs'
 const env = key => Deno.env.get(key)
 Deno.serve(async request => {
   const origin = request.headers.get('origin')
@@ -19,6 +20,8 @@ Deno.serve(async request => {
     const user = await auth.json()
     if (!/^[0-9a-f-]{36}$/i.test(user.id??'')) return reply(401)
     // The target always comes from Auth, never from request parameters.
+    if(body.target!==user.id)return reply(403)
+    await disconnect(user.id)
     const deleted = await fetch(url+'/admin/users/'+user.id,{method:'DELETE',headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(10000)})
     return reply(deleted.ok ? 204 : 502)
   } catch { return reply(503) }

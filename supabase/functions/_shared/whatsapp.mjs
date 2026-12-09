@@ -12,8 +12,12 @@ export function sendTemplate(config,to,template){
 }
 export async function validateSandbox(config){
   const {sender,waba,to}=config
-  if(![sender,waba].every(x=>/^\d{5,25}$/.test(x))||!/^\+[1-9]\d{7,14}$/.test(to)) throw Error('Invalid input')
+  for(const [field,value] of Object.entries({sender,waba,to})){
+    if(!(field==='to'?/^\+[1-9]\d{7,14}$/:/^\d{5,25}$/).test(value)) throw Error('Invalid '+field)
+  }
   const response=await graph(config,waba+'/phone_numbers?fields=id,account_mode')
-  if(!response.ok) return false
-  return (await response.json()).data?.some(x=>x.id===sender&&x.account_mode==='SANDBOX')===true
+  const data=await response.json()
+  const match=data.data?.find(x=>x.id===sender)
+  if(config.diagnostic) console.log('HTTP',response.status,'Meta code',Number.isInteger(data.error?.code)?data.error.code:'none',!response.ok?'request rejected':!match?'sender absent':!match.account_mode?'account_mode missing':match.account_mode==='SANDBOX'?'sandbox':'non-sandbox')
+  return response.ok && match?.account_mode==='SANDBOX'
 }

@@ -1,4 +1,4 @@
-param([ValidateSet('Dummy','Save','Check','Send')][string]$Mode='Check')
+param([ValidateSet('Dummy','Save','FixWaba','Check','Send')][string]$Mode='Check')
 $ErrorActionPreference='Stop'
 $stage='Import-Module'
 try {
@@ -6,6 +6,19 @@ try {
   $file=Join-Path $env:LOCALAPPDATA 'RenewCue-Meta-Test.dpapi'
   if($Mode -eq 'Dummy'){ $file=Join-Path $env:TEMP ([guid]::NewGuid().ToString()) }
   $keys='META_ACCESS_TOKEN','META_PHONE_NUMBER_ID','META_WABA_ID','META_TEST_RECIPIENT (+countrycode and digits)'
+  if($Mode -eq 'FixWaba'){
+    $stage='Replace WABA only'
+    $rows=[IO.File]::ReadAllLines($file)
+    if($rows.Count -ne 4){throw 'invalid'}
+    $id=Read-Host 'META_WABA_ID (digits only)' -AsSecureString
+    if([Net.NetworkCredential]::new('', $id).Password -notmatch '^[0-9]{5,25}$'){throw 'invalid'}
+    $rows[2]=ConvertFrom-SecureString -SecureString $id
+    $temp=$file+'.'+[guid]::NewGuid()
+    [IO.File]::WriteAllLines($temp,$rows)
+    [IO.File]::Replace($temp,$file,$temp+'.previous')
+    [IO.File]::Delete($temp+'.previous')
+    return
+  }
   if($Mode -in 'Save','Dummy'){
     $encrypted=for($i=0;$i -lt 4;$i++){
       $stage="Read-Host field $($i+1)"

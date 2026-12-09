@@ -33,7 +33,7 @@ export async function unseal(value,keyBytes,owner) {
 }
 export async function listMessages(token,pageToken,fetcher=fetch) {
  const url=new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
- url.search=new URLSearchParams({maxResults:'50',q:'newer_than:90d {subscription renewal autopay "free trial" "recurring payment"}',...(pageToken?{pageToken}:{})}).toString()
+ url.search=new URLSearchParams({maxResults:'10',q:'newer_than:90d {subscription renewal autopay "free trial" "recurring payment"}',...(pageToken?{pageToken}:{})}).toString()
  const response=await fetcher(url,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(10000)})
  if(!response.ok) throw Error('Gmail sync failed')
  return response.json()

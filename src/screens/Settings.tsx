@@ -1,3 +1,4 @@
+import {Imports} from '../components/Imports'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { TIMEZONES, tzAbbr } from '../lib/dates'
@@ -34,8 +35,8 @@ export function SettingsScreen({ section }: { section?: string }) {
   const [p, setP] = useState<Prefs>(saved)
   const [nameError, setNameError] = useState<string | null>(null)
   const [waSetup, setWaSetup] = useState(false)
-  const [disconnectOpen, setDisconnectOpen] = useState(false)
-  const [connectOpen, setConnectOpen] = useState(false)
+
+
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteAck, setDeleteAck] = useState(false)
   const dirty = JSON.stringify(p) !== JSON.stringify(saved)
@@ -72,14 +73,14 @@ export function SettingsScreen({ section }: { section?: string }) {
 
   const setChannel = (k: keyof Settings['channels'], v: boolean) => {
     if (k === 'whatsapp' && v && !settings.phone?.verified) {
-      
+      if(!settings.demoProfile){toast('WhatsApp verification is not enabled yet.', 'neutral');return}
       setWaSetup(true)
       return
     }
     if (k === 'whatsapp' && !v) {
       if (!settings.demoProfile) { void phoneConsent(false).then(() => turnOffWhatsApp()).catch(() => toast('Could not save opt-out. Please retry.', 'neutral')); return }
       turnOffWhatsApp()
-      toast('WhatsApp off. Future WhatsApp reminders are cleared; email and in-app reminders are unchanged.')
+      toast('WhatsApp off. Future WhatsApp reminders are cleared.')
       return
     }
     updateSettings({ channels: { ...settings.channels, [k]: v } })
@@ -167,10 +168,7 @@ export function SettingsScreen({ section }: { section?: string }) {
 
         <div className="mt-6">
           <p className="text-support font-medium">Channels</p>
-          <p className="text-support text-muted">Each channel works independently.</p>
           <div className="mt-1 divide-y divide-line border-y border-line">
-            <Switch checked={settings.channels.email} onChange={(v) => setChannel('email', v)} label={<span className="inline-flex items-center gap-2"><IconMail size={18} className="text-muted" />Email</span>} description={`To ${settings.email || 'your sign-in email'}`} />
-            <Switch checked={settings.channels.inApp} onChange={(v) => setChannel('inApp', v)} label={<span className="inline-flex items-center gap-2"><IconBell size={18} className="text-muted" />In-app</span>} description="Shown in RenewCue when you open it" />
             <div>
               <Switch
                 checked={waOn}
@@ -182,11 +180,11 @@ export function SettingsScreen({ section }: { section?: string }) {
                       {maskPhone(settings.phone)} · {settings.demoProfile ? 'demo profile, pre-verified' : 'verified'}{!settings.channels.whatsapp && ' · off'}
                     </span>
                   ) : (
-                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. Verify your mobile number to save your preference.'
+                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. WhatsApp verification is pending activation.'
                   )
                 }
               />
-              {settings.phone?.verified && (
+              {settings.demoProfile && settings.phone?.verified && (
                 <div className="-mt-1 flex gap-4 pb-3">
                   <Button variant="link" size="sm" onClick={() => setWaSetup(true)}>
                     Change number
@@ -225,20 +223,7 @@ export function SettingsScreen({ section }: { section?: string }) {
       </Section>
 
       <Section id="mailbox" title="Connected accounts" intro="Optional. Pasting or uploading emails works without a connection.">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[15px] font-medium">Gmail</p>
-            <p className="text-support text-muted">
-              Optional test-account feature · {settings.mailbox.connected ? `Connected to ${settings.mailbox.address}` : 'Not connected'}
-            </p>
-          </div>
-          {settings.mailbox.connected ? (
-            <Button onClick={() => setDisconnectOpen(true)}>Disconnect</Button>
-          ) : (
-            <Button disabled={!settings.demoProfile} onClick={() => setConnectOpen(true)}>Connect test account</Button>
-          )}
-        </div>
-        <p className="mt-3 text-support text-muted">Disconnecting stops future imports. Services you already track stay, with their dates and history.</p>
+        <Imports />
       </Section>
 
       <Section id="privacy" title="Privacy and account">
@@ -305,63 +290,13 @@ export function SettingsScreen({ section }: { section?: string }) {
       {dirty && <div className="h-20" />}
 
       <WhatsAppSetup
-        open={waSetup}
+        open={waSetup && settings.demoProfile}
         settings={{ ...settings, ...p }}
         onClose={() => setWaSetup(false)}
         onVerified={(phone) => {
           updateSettings({ phone: { ...phone, verified: true }, channels: { ...settings.channels, whatsapp: true } })
           toast(`WhatsApp verified · ${maskPhone(phone)}`)
         }}
-      />
-
-      <Dialog
-        open={connectOpen}
-        onClose={() => setConnectOpen(false)}
-        title="Connect a Gmail test account"
-        description="This is an optional test-account feature. Only approved test accounts can connect for now."
-        footer={
-          <>
-            <Button onClick={() => setConnectOpen(false)}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                updateSettings({ mailbox: { ...settings.mailbox, connected: true } })
-                setConnectOpen(false)
-                toast(`Connected to ${settings.mailbox.address} (simulated)`)
-              }}
-            >
-              Connect (simulated)
-            </Button>
-          </>
-        }
-      >
-        <ul className="space-y-1.5 text-support text-muted">
-          <li>• Read-only access to subscription-related emails from the last 90 days.</li>
-          <li>• Raw emails are discarded after parsing.</li>
-          <li>• Disconnect any time; tracked services stay.</li>
-        </ul>
-      </Dialog>
-
-      <Dialog
-        open={disconnectOpen}
-        onClose={() => setDisconnectOpen(false)}
-        title="Disconnect Gmail?"
-        description={`RenewCue will stop importing from ${settings.mailbox.address}. Services you already track stay, along with their dates, reminders and history.`}
-        footer={
-          <>
-            <Button onClick={() => setDisconnectOpen(false)}>Keep connected</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                updateSettings({ mailbox: { ...settings.mailbox, connected: false } })
-                setDisconnectOpen(false)
-                toast('Gmail disconnected. Your tracked services are unchanged.')
-              }}
-            >
-              Disconnect
-            </Button>
-          </>
-        }
       />
 
       <Dialog

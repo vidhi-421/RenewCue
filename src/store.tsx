@@ -376,6 +376,10 @@ function useStoreValue() {
   }, [startDemo, toast]);
 
   const deleteAccount = useCallback(() => {
+    if (owner.current) {
+      toast("Account deletion is not deployed yet. Your account and data have not been deleted.", "neutral");
+      return;
+    }
     setState({
       ...demoState(),
       phase: "landing",
@@ -384,7 +388,7 @@ function useStoreValue() {
       settings: { ...NEW_SETTINGS },
     });
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [toast]);
 
   return useMemo(
     () => ({

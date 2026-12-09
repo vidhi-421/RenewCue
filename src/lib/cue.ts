@@ -51,6 +51,10 @@ export function cueAnswer(s: Service, question: string, settings: Settings): Cue
   }
 
   if (/remind|whatsapp|reminder|ping|alert|yaad/.test(q)) {
+    if (!settings.demoProfile) return {
+      text: 'WhatsApp delivery is not enabled yet. Your saved subscription dates are shown below.',
+      details: det, source: src, grounded: true,
+    }
     const r: Reminder = reminderFor(s, settings)
     if (s.whatsapp && r.state === 'scheduled' && r.whatsapp)
       return { text: `You already have a WhatsApp reminder for ${s.name}: ${r.when}.`, details: r.rule, action: 'manage', grounded: true }

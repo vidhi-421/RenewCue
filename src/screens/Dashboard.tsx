@@ -27,17 +27,17 @@ export function Dashboard() {
   const active = services.filter((s) => s.status === "active");
   const totals = new Map<Currency, number>();
   for (const s of active)
-    if (s.plan === "paid" && s.amount != null && s.frequency)
+    if (s.plan === "paid" && s.amount != null && (s.frequency || s.customInterval) && !["once","coins","prepaid"].includes(s.payment??""))
       totals.set(
         s.currency,
         (totals.get(s.currency) ?? 0) +
-          s.amount * { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 }[s.frequency],
+          s.amount * (s.customInterval ? (s.customInterval.unit==="days"?365.2425/12:1)/s.customInterval.count : { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 }[s.frequency!]),
       );
   const rows = active.map((s) => {
     const r = reminderFor(s, settings);
     return {
       s,
-      date: s.nextCharge?.date ?? s.trialEnd?.date,
+      date: s.plan==="trial" && s.trialEnd ? s.trialEnd.date : s.nextCharge?.date,
       rem: r.state === "scheduled" ? msToLocal(r.ms, settings.timezone).date : undefined,
     };
   });
@@ -146,7 +146,7 @@ export function Dashboard() {
           </section>
           <section className={panel + ' mt-3 p-4'} aria-label="Expense forecast">
             <h2 className="text-lg">Expense forecast</h2>
-{services.filter(s=>s.status==='active' && (s.plan==='trial'||s.history.find(h=>h.text.startsWith('Price changed from '))?.text.includes('· Increase of'))).map(s=><button key={s.id} className="block text-left text-sm text-primary mt-2" onClick={()=>navigate({name:'detail',id:s.id,from:'services'})}>{s.name} · {s.plan==='trial' ? 'Trial deadline '+(s.cutoff?.date||s.trialEnd?.date||s.nextCharge?.date||'unknown') : s.history.find(h=>h.text.includes('· Increase of'))?.text}</button>)}
+{services.filter(s=>s.status==='active' && (s.plan==='trial'||s.history.find(h=>h.text.startsWith('Price changed from '))?.text.includes('· Increase of'))).map(s=><button key={s.id} className="block text-left text-sm text-primary mt-2" onClick={()=>navigate({name:'detail',id:s.id,from:'services'})}>{s.name} · {s.plan==='trial' ? 'Trial deadline '+(s.cutoff?.date||s.trialEnd?.date||s.nextCharge?.date||'unknown') : s.history.find(h=>h.text.startsWith('Price changed from '))?.text}</button>)}
 <details className="mt-2"><summary className="cursor-pointer">Next 30 days by charge</summary>{forecast(services,TODAY,30).charges.sort((a,b)=>a.date.localeCompare(b.date)).map(c=><p key={c.id+c.date}>{c.date} · {services.find(s=>s.id===c.id)?.name} · {fmtMoney(c.amount,c.currency as Currency)}</p>)}</details>
             <div className="grid grid-cols-2 gap-3 mt-3 @min-[728px]:grid-cols-4">
               {[7,30,90,365].map(days => {
@@ -274,7 +274,7 @@ export function Dashboard() {
                 {(
                   [
                     [
-                      s.nextCharge ? "Next renewal" : s.trialEnd ? "Trial ends" : "Next renewal",
+                      s.plan==="trial" ? (s.trialEnd?"Trial ends":"First charge") : "Next renewal",
                       date,
                       IconCalendar,
                     ],

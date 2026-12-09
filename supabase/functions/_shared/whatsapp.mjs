@@ -18,6 +18,6 @@ export async function validateSandbox(config){
   const response=await graph(config,waba+'/phone_numbers?fields=id,account_mode')
   const data=await response.json()
   const match=data.data?.find(x=>x.id===sender)
-  if(config.diagnostic) console.log('HTTP',response.status,'Meta code',Number.isInteger(data.error?.code)?data.error.code:'none',!response.ok?'request rejected':!match?'sender absent':!match.account_mode?'account_mode missing':match.account_mode==='SANDBOX'?'sandbox':'non-sandbox')
+  if(config.diagnostic) console.log('HTTP',response.status,'Meta code',Number.isInteger(data.error?.code)?data.error.code:'none',!response.ok?'request rejected':!match?(data.data?.length===1 && data.data[0].account_mode==='LIVE' && !data.paging?.next?'saved sender differs; only registered sender is LIVE':'sender absent'):!match.account_mode?'account_mode missing':match.account_mode==='SANDBOX'?'sandbox':match.account_mode==='LIVE'?'LIVE sender blocked':'non-sandbox')
   return response.ok && match?.account_mode==='SANDBOX'
 }

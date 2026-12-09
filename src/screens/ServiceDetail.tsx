@@ -89,7 +89,7 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-support text-muted">
           <StatusTag status={s.status} />
           <span aria-hidden>·</span>
-          <span>{s.plan === 'trial' ? `Free trial, then ${amount ? `${amount} monthly` : 'paid'}` : 'Paid plan'}</span>
+          <span>{s.plan === 'trial' ? `Free trial, then ${amount ? `${amount} ${s.frequency ?? ''}` : 'paid'}` : 'Paid plan'}</span>
         </div>
       </header>
 
@@ -128,7 +128,15 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
           Edit
         </Button>
         {s.status !== 'cancelled' ? (
-          <Button className="col-span-2 sm:col-span-1" icon={<IconExternal size={18} />} onClick={() => setHandoff('confirm-open')}>
+          <Button className="col-span-2 sm:col-span-1" icon={<IconExternal size={18} />} onClick={() => {
+            if(settings.demoProfile) return setHandoff('confirm-open')
+            try {
+              if(!s.providerUrl) throw Error()
+              const url=new URL(/^https?:\/\//i.test(s.providerUrl)?s.providerUrl:'https://'+s.providerUrl)
+              if(url.protocol!=='https:'||url.username||url.password) throw Error()
+              if(window.confirm('Open '+url.hostname+' to manage your subscription?')) window.open(url.href,'_blank','noopener,noreferrer')
+            } catch {toast('Add a valid HTTPS provider address in Edit, or cancel through your app store.', 'neutral')}
+          }}>
             Open provider
           </Button>
         ) : (

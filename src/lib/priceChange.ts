@@ -2,7 +2,7 @@ import type {Service} from './types'
 
 export function priceChange(a: Service, b: Service) {
   if (a.amount == null || b.amount == null || a.currency !== b.currency ||
-      a.frequency !== b.frequency || a.payment !== b.payment || a.plan !== b.plan ||
+      a.frequency !== b.frequency || (a.payment??'unknown') !== (b.payment??'unknown') || a.plan !== b.plan ||
       a.customInterval?.unit !== b.customInterval?.unit ||
       a.customInterval?.count !== b.customInterval?.count ||
       (!a.frequency && !a.customInterval)) return

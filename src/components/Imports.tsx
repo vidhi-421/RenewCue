@@ -90,7 +90,7 @@ export function Imports() {
         else if (groups.length) groups[groups.length - 1] += "\n" + part;
         else groups.push(part);
       }
-      for (const text of groups) {
+      for (const [index,text] of groups.entries()) {
         const brand = ocr
           ? brands.find((b) =>
               [b.name, ...b.aliases].some(
@@ -107,10 +107,11 @@ export function Imports() {
         if (parsed.kind !== "parsed" && !brand) continue;
         const r = parsed.kind === "parsed" ? parsed.review : null;
         const name = brand?.name || r?.name || "";
+        if (ocr && services.some(s=>s.source.kind==="manual" && s.source.importKey==="ocr:"+m.id+":"+index)) continue;
         if ([...services, ...rows, ...found].some((x) => norm(x.name) === norm(name))) continue;
         const dates = r?.chargeChoices || [];
         found.push({
-          key: ocr ? "ocr:" + crypto.randomUUID() : "gmail:" + m.id,
+          key: ocr ? "ocr:" + m.id + ":" + index : "gmail:" + m.id,
           name,
           currency: r?.currency || "INR",
           amount: r?.amount?.toString() ?? "",
@@ -255,8 +256,12 @@ export function Imports() {
               try {
                 const items = [];
                 for (const f of files) {
+                  const bitmap = await createImageBitmap(f);
+                  const pixels = bitmap.width * bitmap.height; bitmap.close();
+                  if (pixels > 24000000) throw Error();
                   const result = await worker.recognize(f);
-                  items.push({ id: "", date: TODAY, text: result.data.text });
+                  const hash = await crypto.subtle.digest("SHA-256",await f.arrayBuffer());
+                  items.push({ id: Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join(""), date: TODAY, text: result.data.text });
                 }
                 review(items, true);
               } finally {

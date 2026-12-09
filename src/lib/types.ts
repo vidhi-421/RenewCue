@@ -10,6 +10,7 @@ export type HistoryEvent = { id: string; at: string; text: string }
 
 export const payments = { unknown: 'Not confirmed', recurring: 'Recurring AutoPay', once: 'One-time purchase', prepaid: 'Prepaid plan', coins: 'Coin purchase' }
 export type Service = {
+  customInterval?: { unit: 'days' | 'months'; count: number }
   payment?: keyof typeof payments
   id: string
   name: string

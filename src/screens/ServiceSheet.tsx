@@ -17,7 +17,9 @@ type Draft = {
   plan: 'trial' | 'paid'
   amount: string
   currency: Currency
-  frequency: Frequency | ''
+  frequency: Frequency | '' | 'custom'
+  intervalCount?: string
+  intervalUnit?: 'days' | 'months'
   trialEnd: DateDraft
   nextCharge: DateDraft
   cutoff: DateDraft
@@ -34,7 +36,9 @@ function draftFrom(s: Service | undefined, tz: string, name = ''): Draft {
     plan: s?.plan ?? 'paid',
     amount: s?.amount != null ? String(s.amount) : '',
     currency: s?.currency ?? 'INR',
-    frequency: s?.frequency ?? '',
+    frequency: s?.customInterval ? 'custom' : s?.frequency ?? '',
+    intervalCount: String(s?.customInterval?.count ?? 1),
+    intervalUnit: s?.customInterval?.unit ?? 'days',
     trialEnd: toDraft(s?.trialEnd ?? null, tz),
     nextCharge: toDraft(s?.nextCharge ?? null, tz),
     cutoff: toDraft(s?.cutoff ?? null, tz),
@@ -129,7 +133,8 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
     amount: amountNum != null && !Number.isNaN(amountNum) ? amountNum : null,
     currency: d.currency,
     payment,
-    frequency: single ? null : d.frequency || null,
+    frequency: single || d.frequency === 'custom' ? null : d.frequency || null,
+    customInterval: !single && d.frequency === 'custom' ? {unit:d.intervalUnit ?? 'days',count:Number(d.intervalCount)} : undefined,
     trialEnd: d.plan === 'trial' ? fromDraft(d.trialEnd) : null,
     nextCharge: single ? null : fromDraft(d.nextCharge),
     cutoff: fromDraft(d.cutoff),
@@ -147,6 +152,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
 
   const validate = (): Errors => {
     const e: Errors = {}
+    if (!single && d.frequency === 'custom' && (!Number.isInteger(Number(d.intervalCount)) || Number(d.intervalCount) < 1 || Number(d.intervalCount) > 1200)) e.amount = 'Enter a whole billing interval from 1 to 1200.'
     const name = d.name.trim()
     if (!name) e.name = 'Enter the service name.'
     else if (services.some((s) => s.id !== editing?.id && s.name.toLowerCase() === name.toLowerCase()))
@@ -291,7 +297,8 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
         </Field>
         <div className="col-span-2 sm:col-span-1">
           <Field label="Billing frequency" htmlFor="f-freq">
-            <Select disabled={single} id="f-freq" value={single ? '' : d.frequency} onChange={(e) => set('frequency', e.target.value as Frequency | '')}>
+            <Select disabled={single} id="f-freq" value={single ? '' : d.frequency} onChange={(e) => set('frequency', e.target.value as Draft['frequency'])}>
+              <option value="custom">Custom interval</option>
               {(Object.keys(FREQ_LABEL) as Frequency[]).map((f) => (
                 <option key={f} value={f}>
                   {FREQ_LABEL[f]}
@@ -305,6 +312,10 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
 
       <div className="space-y-3">
         <h3 className="text-support font-semibold">Dates</h3>
+        {!single && d.frequency === 'custom' && <div className="grid grid-cols-2 gap-3">
+          <Field label="Repeat every" htmlFor="interval-count"><Input id="interval-count" type="number" min={1} max={1200} step={1} value={d.intervalCount ?? '1'} onChange={e=>set('intervalCount',e.target.value)} /></Field>
+          <Field label="Interval unit" htmlFor="interval-unit"><Select id="interval-unit" value={d.intervalUnit ?? 'days'} onChange={e=>set('intervalUnit',e.target.value as 'days'|'months')}><option value="days">Days</option><option value="months">Months</option></Select></Field>
+        </div>}
         {d.plan === 'trial' && <DateField label="Trial ends" value={d.trialEnd} onChange={(v) => set('trialEnd', v)} error={errors.trialEnd} />}
         {!single && <DateField label={d.plan === 'trial' ? 'First charge' : 'Next charge'} value={d.nextCharge} onChange={(v) => set('nextCharge', v)} error={errors.nextCharge} />}
         <DateField

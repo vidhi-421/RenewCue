@@ -14,9 +14,11 @@ export function decodeSubscription(row: Row): Service {
     payment?: keyof typeof payments
     customLogo?: string
     history?: Service['history']
+    customInterval?: Service['customInterval']
   }
   return {
     id: row.id, name: row.name, amount: row.amount,
+    customInterval: source.customInterval && ['days','months'].includes(source.customInterval.unit) && Number.isInteger(source.customInterval.count) && source.customInterval.count > 0 && source.customInterval.count <= 1200 ? source.customInterval : undefined,
     plan: row.plan as Service['plan'], currency: row.currency as Service['currency'],
     frequency: row.frequency as Service['frequency'], status: row.status as Service['status'],
     trialEnd: deadline(row.trial_end_date, row.trial_end_time, row.trial_end_timezone),
@@ -35,6 +37,7 @@ export function decodeSubscription(row: Row): Service {
 }
 
 export function encodeSubscription(s: Service) {
+  if (s.customInterval && (!['days','months'].includes(s.customInterval.unit) || !Number.isInteger(s.customInterval.count) || s.customInterval.count < 1 || s.customInterval.count > 1200)) throw new Error('Invalid custom interval')
   const raw = s.providerUrl.trim()
   const url = raw ? new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw) : null
   if (url?.username || url?.password) throw new Error('Invalid provider address')
@@ -47,7 +50,7 @@ export function encodeSubscription(s: Service) {
     next_charge_timezone: s.nextCharge?.tz ?? null,
     cutoff_date: s.cutoff?.date ?? null, cutoff_time: s.cutoff?.time ?? null,
     cutoff_timezone: s.cutoff?.tz ?? null,
-    source: { ...s.source, payment: s.payment, customLogo: s.customLogo, history: s.history },
+    source: { ...s.source, payment: s.payment, customLogo: s.customLogo, history: s.history, customInterval: s.customInterval },
     language: s.language, lead_days: s.leadDays, send_time: s.sendTime, whatsapp_enabled: s.whatsapp,
   }
 }

@@ -1,3 +1,4 @@
+import { sendTemplate } from '../_shared/whatsapp.mjs'
 const env = key => Deno.env.get(key)
 async function rpc(name, args = {}) {
   const key = env('SUPABASE_SERVICE_ROLE_KEY')
@@ -34,11 +35,8 @@ Deno.serve(async request => {
       const parameters = [job.name,when].map(text => ({type:'text',text:text.replace(/\s+/g,' ').trim()}))
       const result = {token:job.lease,message_id:null,failure:'ambiguous',retryable:false}
       try {
-        const response = await fetch('https://graph.facebook.com/' + version + '/' + sender + '/messages', {
-          method:'POST', redirect:'error', signal:AbortSignal.timeout(8000),
-          headers:{Authorization:'Bearer ' + access,'Content-Type':'application/json'},
-          body:JSON.stringify({messaging_product:'whatsapp',to:job.phone.slice(1),type:'template',
-            template:{name,language:{code},components:[{type:'body',parameters}]}})
+        const response = await sendTemplate({version,sender,access},job.phone.slice(1),{
+          name,language:{code},components:[{type:'body',parameters}]
         })
         const data = await response.json()
         if (response.ok && data.messages?.[0]?.id) {

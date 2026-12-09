@@ -1,0 +1,10 @@
+{
+  "renewal_english":{"name":"renewcue_renewal","code":"en","body":"Your subscription to {{1}} renews on {{2}}. Check your billing details before renewal."},
+  "renewal_hinglish":{"name":"renewcue_renewal_hi","code":"hi","body":"Aapka {{1}} subscription {{2}} ko renew hoga. Renewal se pehle billing details check karein."},
+  "trial_english":{"name":"renewcue_trial","code":"en","body":"Your free trial of {{1}} ends on {{2}}. Check whether a paid plan starts automatically."},
+  "trial_hinglish":{"name":"renewcue_trial_hi","code":"hi","body":"Aapka {{1}} free trial {{2}} ko khatam hoga. Check karein ki paid plan automatically shuru hoga ya nahi."},
+  "cutoff_english":{"name":"renewcue_cutoff","code":"en","body":"The cancellation deadline for {{1}} is {{2}}. Cancel with the provider before then to avoid renewal."},
+  "cutoff_hinglish":{"name":"renewcue_cutoff_hi","code":"hi","body":"{{1}} cancel karne ki deadline {{2}} hai. Renewal rokne ke liye isse pehle provider ke paas cancel karein."},
+  "price_increase_english":{"name":"renewcue_price_increase","code":"en","body":"The price for {{1}} increases from {{2}} to {{3}} on {{4}}. Review the change with your provider."},
+  "price_increase_hinglish":{"name":"renewcue_price_increase_hi","code":"hi","body":"Aapke {{1}} ka price {{2}} se badhkar {{3}} ho jayega. Naya price {{4}} se lagu hoga."}
+}

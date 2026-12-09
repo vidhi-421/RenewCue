@@ -149,6 +149,15 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
         </div>
       )}
 
+      {s.status === 'active' && (
+        <section className="mt-5 rounded-lg border border-line bg-white p-4 text-sm text-muted">
+          <h2 className="mb-2">{s.plan === 'trial' ? 'Before your trial ends' : 'How to stop renewal'}</h2>
+          {s.plan === 'trial' && !s.trialEnd && <p>Trial end unknown. Check your signup confirmation for the exact date.</p>}
+          {s.plan === 'trial' && rem.state !== 'scheduled' && <p>No reminder scheduled. Check your dates and reminder settings.</p>}
+          <p>{s.cutoff ? 'Cancel by ' + fmtDateVal(s.cutoff) + '.' : 'Confirm the cancellation deadline with your provider.'} Open subscriptions in the provider account or app store that billed you. Turn off renewal and save the confirmation before marking this service cancelled here.</p>
+        </section>
+      )}
+
       <section aria-labelledby="facts" className="mt-10">
         <div id="facts">
           <SectionLabel>Details</SectionLabel>
@@ -197,6 +206,14 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
       {!settings.demoProfile && <Button variant="quiet" className="text-error" onClick={async () => {
         if (window.confirm('Delete this tracking record and its history? Your provider subscription will continue.') && await upsertService(s, true)) navigate({ name: 'services' })
       }}>Delete tracking record</Button>}
+      {s.history.some(h => h.text.startsWith('Price changed from ')) && (
+        <section className="mt-8">
+          <SectionLabel>Price history</SectionLabel>
+          {s.history.filter(h => h.text.startsWith('Price changed from ')).map(h => (
+            <p key={h.id} className="mt-2 text-sm text-muted">{h.at} · {h.text}</p>
+          ))}
+        </section>
+      )}
       <section aria-labelledby="history" className="mt-10">
         <div id="history">
           <SectionLabel>Recent changes</SectionLabel>

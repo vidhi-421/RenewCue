@@ -1,10 +1,11 @@
+import { priceChange } from '../lib/priceChange'
 import { identifyBrand, searchBrands } from '../lib/brands'
 import { payments } from '../lib/types'
 import { ServiceLogo } from '../components/ServiceLogo'
 import { useEffect, useRef, useState } from 'react'
 import { event, useStore } from '../store'
 import { TODAY, fmtDateVal, toMs } from '../lib/dates'
-import { FREQ_LABEL, priceLabel, reminderFor } from '../lib/reminders'
+import { FREQ_LABEL, fmtMoney, priceLabel, reminderFor } from '../lib/reminders'
 import type { Currency, DateVal, Frequency, Service } from '../lib/types'
 import { parseEmail, type ParseResult } from '../lib/parser'
 import { DESIGN_NOTES_EMAIL, DUPLICATE_EMAIL, UNRELATED_EMAIL } from '../lib/data'
@@ -370,7 +371,12 @@ function diffHistory(before: Service, after: Service) {
     ['Trial end', before.trialEnd, after.trialEnd],
   ]
   for (const [label, a, b] of pairs) if (fmt(a) !== fmt(b)) out.push(event(`${label} changed from ${fmt(a)} to ${fmt(b)}`))
-  if (priceLabel(before) !== priceLabel(after)) out.push(event(`Price changed from ${priceLabel(before)} to ${priceLabel(after)}`))
+  if (priceLabel(before) !== priceLabel(after)) {
+    const change = priceChange(before, after)
+    const percent = change?.percent == null ? '' : ' (' + change.percent + '%)'
+    const comparison = change ? ' · ' + change.direction + ' of ' + fmtMoney(change.amount, after.currency) + percent : ''
+    out.push(event('Price changed from ' + priceLabel(before) + ' to ' + priceLabel(after) + comparison))
+  }
   if (before.name !== after.name) out.push(event(`Renamed from ${before.name}`))
   if (!out.length) out.push(event('Edited'))
   return out

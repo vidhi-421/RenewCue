@@ -1,5 +1,21 @@
 # RenewCue backend handoff
 
+## Current non-integration verification
+
+Local production build and TypeScript pass. Focused tests pass for calendar forecasts, custom interval codec persistence, price comparison, account deletion rejection, disposable-database RLS isolation and reminder scheduling/deduplication/retries. These results do not establish live schema compatibility or deployed runtime success. Main build chunk exceeds 500 kB, a performance warning.
+
+Production deployment is blocked pending approval and live schema comparison. Do not repeat Management API authentication attempts. Preserve the existing foundation and all user data. The migration 20261209000100_gmail.sql currently contains invalid single-dollar function delimiters and disables email/in-app preferences. Do not apply it. Gmail and WhatsApp are excluded from current work; their older instructions below are archival, not activation instructions.
+
+Account deletion remains disabled pending staging success and verified cascade cleanup. Its cleanup currently depends on gmail_private and remote grant revocation, so it cannot be claimed deployment-ready without that schema and failure-path validation. Do not remove this dependency by skipping cleanup.
+
+Before any approved production writes, take an encrypted consistent schema/data backup outside Git and verify restoration in isolation. Compare columns, constraints, grants, RLS, triggers and functions. Reconcile only the missing foundation ledger entry, never replay foundation SQL. Review migration hashes and conflicts together before approval.
+
+Cron activation requires pg_cron, pg_net and Vault. Apply the engine only after schema comparison; schedule last. Keep WHATSAPP_ENABLED=false and renewcue_worker_token absent. The job still generates in-app notifications when preferences permit. Inspect cron.job_run_details after two scheduled ticks and confirm no duplicate jobs/notifications. Actual Cron execution remains untested because the local disposable database lacks these extensions.
+
+Rollback starts by unscheduling renewcue-minute and keeping external delivery disabled. Preserve new logs/tables while investigating; use reviewed forward fixes. Restoring a backup or dropping columns can lose subsequent writes and requires explicit approval. UI hosting is out of scope.
+
+Outstanding verification includes live subscription/custom interval/price history/OCR persistence, real two-account isolation, OCR duplicate uniqueness, trial UI, Ask Cue and cancellation links. Existing local tests do not replace those checks.
+
 No production changes have been executed. WHATSAPP_ENABLED=false. Keep ACCOUNT_DELETION_ENABLED=false until deletion tests pass on staging.
 
 1. Compare migration history and schema with NEXT-STEPS.md. Back up first. Never replay the existing foundation. In staging apply missing engine, WhatsApp status, then 20261209000100_gmail.sql before enabling the schedule. The Gmail migration also disables email and in-app delivery preferences and removes linked WhatsApp event records when jobs are deleted. Review the preference change before applying. If using ordered migrations, defer Cron activation until all schema checks pass.

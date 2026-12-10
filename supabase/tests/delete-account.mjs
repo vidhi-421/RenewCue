@@ -13,3 +13,9 @@ assert.equal((await handler(request({authorization:'Bearer fixture'},{}))).statu
 assert.equal((await handler(request({authorization:'Bearer fixture'}))).status,401)
 assert.equal(calls,1)
 console.log('PASS deletion disabled, missing auth, wrong origin, missing confirmation and rejected token')
+const owner='11111111-1111-4111-8111-111111111111'
+let deletionCalls=0
+globalThis.fetch=async(url)=>{if(String(url).endsWith('/user')) return Response.json({id:owner});deletionCalls++;throw Error('Unexpected external operation')}
+assert.equal((await handler(request({authorization:'Bearer fixture'},{confirm:'DELETE MY ACCOUNT',target:'22222222-2222-4222-8222-222222222222'}))).status,403)
+assert.equal(deletionCalls,0)
+console.log('PASS authenticated cross-account deletion rejected before cleanup or admin API')

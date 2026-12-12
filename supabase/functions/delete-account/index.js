@@ -7,7 +7,8 @@ Deno.serve(async request => {
   if (origin && origin !== env('APP_ORIGIN')) return reply(403)
   if (request.method === 'OPTIONS') return reply(204)
   if (request.method !== 'POST') return reply(405)
-  if (env('ACCOUNT_DELETION_ENABLED') !== 'true') return reply(503)
+  const disposableId = env('ACCOUNT_DELETION_TEST_USER_ID')
+  if (!disposableId && env('ACCOUNT_DELETION_ENABLED') !== 'true') return reply(503)
   const authorization = request.headers.get('authorization')
   if (!authorization?.startsWith('Bearer ')) return reply(401)
   try {
@@ -20,7 +21,7 @@ Deno.serve(async request => {
     const user = await auth.json()
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(user.id??'')) return reply(401)
     // The target always comes from Auth, never from request parameters.
-    if(body.target!==user.id)return reply(403)
+    if (body.target !== user.id || (disposableId && disposableId !== user.id)) return reply(403)
     await disconnect(user.id)
     const deleted = await fetch(url+'/admin/users/'+user.id,{method:'DELETE',headers:{apikey:key,Authorization:'Bearer '+key},redirect:"error",signal:AbortSignal.timeout(10000)})
     return reply(deleted.ok ? 204 : 502)

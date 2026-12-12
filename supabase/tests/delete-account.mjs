@@ -19,3 +19,8 @@ globalThis.fetch=async(url)=>{if(String(url).endsWith('/user')) return Response.
 assert.equal((await handler(request({authorization:'Bearer fixture'},{confirm:'DELETE MY ACCOUNT',target:'22222222-2222-4222-8222-222222222222'}))).status,403)
 assert.equal(deletionCalls,0)
 console.log('PASS authenticated cross-account deletion rejected before cleanup or admin API')
+config.ACCOUNT_DELETION_ENABLED='false'
+config.ACCOUNT_DELETION_TEST_USER_ID='22222222-2222-4222-8222-222222222222'
+assert.equal((await handler(request({authorization:'Bearer fixture'},{confirm:'DELETE MY ACCOUNT',target:owner}))).status,403)
+assert.equal(deletionCalls,0)
+console.log('PASS disposable-only mode rejects another authenticated owner')

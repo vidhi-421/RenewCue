@@ -1,4 +1,4 @@
-param([ValidateSet('Dummy','Save','FixWaba','Check','Send')][string]$Mode='Check')
+param([ValidateSet('Dummy','Save','FixWaba','Check','Send','ReplaceToken')][string]$Mode='Check')
 $ErrorActionPreference='Stop'
 $stage='Import-Module'
 try {
@@ -43,6 +43,23 @@ try {
     if($LASTEXITCODE -ne 0){throw 'failed'}
   }
   $stage='node'
+  if($Mode -eq 'ReplaceToken'){
+    $stage='Validate replacement token'
+    $replacement=Read-Host 'RenewCue - replacement Meta test token only (masked)' -AsSecureString
+    if(!$replacement.Length){return}
+    $values[0]=[Net.NetworkCredential]::new('', $replacement).Password
+    $proof=Get-Content -LiteralPath "$env:LOCALAPPDATA\RenewCue-Meta-Test.evidence.json" -Raw | ConvertFrom-Json
+    if($values[2] -notmatch '^\d{5,25}$' -or $proof.sender -ne $values[1] -or $proof.waba -ne $values[2] -or $proof.recipient -ne $values[3]){throw 'Evidence mismatch'}
+    $result=Invoke-RestMethod -Uri ('https://graph.facebook.com/v24.0/'+$values[2]+'/phone_numbers?fields=id') -Headers @{Authorization='Bearer '+$values[0]} -TimeoutSec 12 -MaximumRedirection 0
+    if($values[1] -notin $result.data.id){throw 'Sender mismatch'}
+    $encrypted[0]=ConvertFrom-SecureString $replacement
+    $temp=$file+'.'+[guid]::NewGuid()
+    [IO.File]::WriteAllLines($temp,[string[]]$encrypted)
+    [IO.File]::Replace($temp,$file,$temp+'.previous')
+    [IO.File]::Delete($temp+'.previous')
+    Write-Host 'Sender validated. Only the token was replaced. No messages sent.'
+    return
+  }
   if($Mode -eq 'Send'){
     Invoke-LocalMeta 'Check'
     $ending=$values[3].Substring($values[3].Length-4)

@@ -3,26 +3,32 @@ import { useStore } from '../store'
 import { fmtShortVal } from '../lib/dates'
 import { fmtMoney } from '../lib/reminders'
 import { SUGGESTIONS, cueAnswer, type CueReply } from '../lib/cue'
+import { diffHistory } from './ServiceSheet'
+import { getSupabase } from '../lib/supabase'
+import { portfolioAnswer } from '../lib/cuePortfolio'
+import { TODAY } from '../lib/dates'
+import { proposedCueEdit } from '../lib/cueEdit'
+import { VoiceInput } from '../components/VoiceInput'
 import { CueMark } from '../components/brand'
 import { Button, IconButton, cx } from '../components/ui'
-import { IconArrowLeft, IconMic, IconSend, IconX } from '../components/icons'
+import { IconArrowLeft, IconSend, IconX } from '../components/icons'
 
 type Turn = { q: string; a: CueReply; via: 'tap' | 'type' | 'voice' }
 type Mode = 'ready' | 'listening' | 'thinking' | 'answered'
 
-// Conversations persist per service while the prototype is open.
-const threads = new Map<string, Turn[]>()
-const TRANSCRIPT = 'Paisa kab katega?'
 const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function AskCue() {
-  const { cue, services, settings, closeCue, navigate } = useStore()
+  const { cue, services, settings, openSheet, upsertService, closeCue, navigate } = useStore()
   const s = services.find((x) => x.id === cue)
-  const [thread, setThread] = useState<Turn[]>(() => (cue ? threads.get(cue) ?? [] : []))
+  const [thread, setThread] = useState<Turn[]>([])
   const [mode, setMode] = useState<Mode>(thread.length ? 'answered' : 'ready')
   const [turns, setTurns] = useState<[number, number, number]>([0, 0, 0])
+  const [proposal, propose] = useState<{command:string;before:typeof s}|null>(null)
+  const [feedback, report] = useState('')
+  const saving=useRef(false)
+  const transcript = useRef('')
   const [draft, setDraft] = useState('')
-  const [heard, setHeard] = useState('')
   const headRef = useRef<HTMLHeadingElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const timers = useRef<number[]>([])
@@ -40,9 +46,7 @@ export function AskCue() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => {
-    if (cue) threads.set(cue, thread)
-  }, [cue, thread])
+  useEffect(() => { setThread([]); propose(null); report(''); setDraft('') }, [cue])
 
   if (!s) return null
 
@@ -59,40 +63,59 @@ export function AskCue() {
       return n
     })
 
-  const ask = (q: string, via: Turn['via']) => {
+  const ask = async (q: string, via: Turn['via']) => {
     const text = q.trim()
     if (!text || !s) return
+    propose(null)
+    report('')
+    const add=/^add my (.{1,70}) subscription$/i.exec(text)
+    if(add){closeCue();openSheet({kind:'add',tab:'manual',prefillName:add[1]});return}
+    const cancel=/^help me cancel (.{1,70})$/i.exec(text)
+    if(cancel){
+      const matches=services.filter(service=>service.name.toLowerCase()===cancel[1].toLowerCase())
+      if(matches.length!==1){report('Which saved subscription do you mean?');return}
+      closeCue();navigate({name:'detail',id:matches[0].id});return
+    }
+    if(/^scan my gmail$/i.test(text)){
+      if(settings.demoProfile){report('Sign in to scan Gmail.');return}
+      try{
+        const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'scan'}})
+        if(error||!Array.isArray(data?.messages))throw Error()
+        report('Scanned one page. Open Gmail imports to review and confirm candidates.')
+      }catch{report('Could not scan Gmail. Check your connection in Settings.')}
+      return
+    }
+    if(/^enable hourly gmail scanning$/i.test(text) && !settings.demoProfile){
+      propose({command:'Enable hourly Gmail scanning',before:s});return
+    }
+    const edit=proposedCueEdit(text,s)
+    if(edit){
+      if(settings.demoProfile){report('Sign in to change a saved subscription.');return}
+      propose({command:text,before:s})
+      return
+    }
+    let query=text
+    if(via==='voice' && !settings.demoProfile){
+      try{
+        const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
+        if(!error){
+          const commands:Record<string,string>={upcoming:'upcoming payments',trial:'show expiring free trials'}
+          query=commands[data?.intent]??text
+        }
+      }catch{query=text}
+    }
     nudge()
     setMode('thinking')
     timers.current.push(
       window.setTimeout(
         () => {
-          setThread((t) => [...t, { q: text, a: cueAnswer(s, text, settings), via }])
+          setThread((t) => [...t, { q: text, a: portfolioAnswer(query,services,s,TODAY) ?? cueAnswer(s, query, settings), via }])
           setMode('answered')
           setTimeout(() => endRef.current?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'end' }), 40)
         },
         reduce() ? 150 : 650,
       ),
     )
-  }
-
-  const startVoice = () => {
-    setMode('listening')
-    setHeard('')
-    const words = TRANSCRIPT.split(' ')
-    words.forEach((_, i) =>
-      timers.current.push(window.setTimeout(() => setHeard(words.slice(0, i + 1).join(' ')), reduce() ? 0 : 450 + i * 420)),
-    )
-  }
-  const finishVoice = () => {
-    timers.current.forEach(clearTimeout)
-    setHeard('')
-    ask(TRANSCRIPT, 'voice')
-  }
-  const cancelVoice = () => {
-    timers.current.forEach(clearTimeout)
-    setHeard('')
-    setMode(thread.length ? 'answered' : 'ready')
   }
 
   const status = { ready: 'Ready', listening: 'Listening…', thinking: 'Thinking…', answered: 'Answered' }[mode]
@@ -207,26 +230,37 @@ export function AskCue() {
 
       {/* Composer: thumb reach */}
       <div className="shrink-0 border-t border-line bg-surface px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 lg:px-5">
-        {mode === 'listening' ? (
-          <div className="space-y-3">
-            <div className="rounded-lg bg-lavender/60 px-4 py-3" aria-live="polite">
-              <p className="text-caption font-semibold uppercase tracking-[0.08em] text-primary">Listening · simulated voice demo</p>
-              <p className="mt-1 min-h-7 text-[18px] leading-7 text-ink">{heard || <span className="text-muted">Say your question…</span>}</p>
-            </div>
-            <div className="flex gap-2">
-              <Button onClick={cancelVoice}>Cancel</Button>
-              <Button variant="primary" className="flex-1" disabled={!heard} onClick={finishVoice}>
-                Done speaking
-              </Button>
-            </div>
-            <p className="text-caption text-muted">No microphone is used. This plays a sample transcript.</p>
-          </div>
-        ) : (
+        {proposal && <div className="rounded-lg border border-line p-3"><p>{s.name} · {proposal.command}</p>
+          <Button onClick={()=>propose(null)}>Cancel</Button>
+          <Button onClick={async()=>{
+            if(saving.current)return
+            if(proposal.command==='Enable hourly Gmail scanning'){
+              propose(null)
+              if(settings.demoProfile)return
+              saving.current=true
+              try{
+                const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'background',enabled:true}})
+                report(!error && data?.enabled===true?'Hourly Gmail scanning enabled.':'Could not confirm hourly scanning.')
+              }catch{report('Could not confirm hourly scanning.')}
+              finally{saving.current=false}
+              return
+            }
+            const edit=proposedCueEdit(proposal.command,s)
+            propose(null)
+            if(!edit || s!==proposal.before || settings.demoProfile){report('Subscription changed. Review it again.');return}
+            saving.current=true
+            try{const updated={...s,...edit};updated.history=[...diffHistory(s,updated),...s.history];report(await upsertService(updated)?'Change saved.':'Could not save the change.')}
+            catch{report('Could not confirm the change.')}
+            finally{saving.current=false}
+          }}>Confirm change</Button></div>}
+        {feedback && <p role="status">{feedback}</p>}
+        <VoiceInput answer={thread[thread.length-1]?.a.text} onTranscript={text=>{transcript.current=text;setDraft(text)}} />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              ask(draft, 'type')
+              void ask(draft, draft===transcript.current?'voice':'type')
+              transcript.current=''
               setDraft('')
             }}
           >
@@ -242,16 +276,6 @@ export function AskCue() {
               className="min-h-12 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3 text-[16px] placeholder:text-faint focus:border-primary focus:outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0"
             />
             <button
-              type="button"
-              onClick={startVoice}
-              disabled={mode === 'thinking'}
-              aria-label="Start simulated voice demo"
-              title="Voice demo (simulated)"
-              className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-line-strong text-primary hover:bg-lavender/60 active:bg-lavender disabled:opacity-50"
-            >
-              <IconMic size={20} />
-            </button>
-            <button
               type="submit"
               aria-label="Send question"
               disabled={!draft.trim() || mode === 'thinking'}
@@ -260,7 +284,6 @@ export function AskCue() {
               <IconSend size={20} />
             </button>
           </form>
-        )}
       </div>
     </section>
   )

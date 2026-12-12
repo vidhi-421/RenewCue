@@ -362,7 +362,7 @@ function ManualForm({ editing, prefillName }: { editing?: Service; prefillName?:
   )
 }
 
-function diffHistory(before: Service, after: Service) {
+export function diffHistory(before: Service, after: Service) {
   const out = []
   const fmt = (v: DateVal | null) => (v ? fmtDateVal(v) : 'unknown')
   const pairs: [string, DateVal | null, DateVal | null][] = [

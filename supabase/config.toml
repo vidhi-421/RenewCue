@@ -4,3 +4,17 @@ project_id = "renewcue"
 entrypoint = "./functions/gmail/index.js"
 # The handler checks the user access token with Supabase Auth on every POST.
 verify_jwt = false
+
+# The worker checks its private token. The webhook checks Meta signatures.
+[functions.autopay]
+entrypoint = "./functions/autopay/index.js"
+verify_jwt = false
+
+[functions.whatsapp-webhook]
+entrypoint = "./functions/whatsapp-webhook/index.js"
+verify_jwt = false
+
+# Deletion defaults off and requires an Auth-verified matching user.
+[functions.delete-account]
+entrypoint = "./functions/delete-account/index.js"
+verify_jwt = false

@@ -5,6 +5,7 @@ import { brands, identifyBrand } from "../lib/brands";
 import { parseEmail } from "../lib/parser";
 import { TODAY } from "../lib/dates";
 import type { Service } from "../lib/types";
+import { proposedPrice, verifiedProvider, type Evidence } from "../lib/mailEvidence";
 
 type Draft = {
   key: string;
@@ -31,6 +32,10 @@ export function Imports() {
   const [msg, say] = useState("");
   const [busy, lock] = useState(false);
   const [connected, connect] = useState(false);
+  const [background, enable] = useState(false);
+  const [available, setAvailable] = useState(false);
+  const [prices, setPrices] = useState<Evidence[]>([]);
+  const [scanNote, note] = useState("");
   const [page, next] = useState("");
   const popup = useRef<Window | null>(null);
   const alive = useRef(true);
@@ -49,7 +54,15 @@ export function Imports() {
     alive.current = true;
     if (!settings.demoProfile)
       mail("status")
-        .then((d) => connect(d.connected))
+        .then(async (d) => {
+          if (!alive.current) return;
+          connect(d.connected);
+          setAvailable(!!d.backgroundAvailable);
+          if (d.connected && d.backgroundAvailable) {
+            const queue = await mail("queue");
+            if (alive.current) showQueue(queue);
+          }
+        })
         .catch(() => say("Gmail backend unavailable. Screenshot review still works."));
     function receive(e: MessageEvent) {
       if (
@@ -72,9 +85,30 @@ export function Imports() {
       window.removeEventListener("message", receive);
     };
   }, []);
-  function review(items: { id: string; text: string; date: string }[], ocr = false) {
+  function showQueue(queue: {enabled:boolean;failed?:boolean;scannedAt?:string;messages:Evidence[]}) {
+    enable(queue.enabled);
+    note(!queue.enabled ? "" : queue.failed ? "Last scan failed. Check your Gmail connection." :
+      queue.scannedAt ? "Last scan: " + new Date(queue.scannedAt).toLocaleString() : "First scan pending.");
+    if (queue.messages.length) review(queue.messages);
+  }
+  function clearMail() {
+    setPrices([]);
+    next("");
+    note("");
+    enable(false);
+    set(prev => prev.filter(x => x.key.startsWith("ocr:")));
+  }
+  function review(items: Evidence[], ocr = false) {
     const found: Draft[] = [];
+    const changes: Evidence[] = [];
     for (const m of items) {
+      const provider = !ocr && verifiedProvider(m);
+      if (!ocr && m.domain !== undefined) {
+        if (!provider) continue;
+        if (proposedPrice(m, services)) { changes.push(m); continue; }
+        if (/price (?:change|increase|decrease)|(?:offer|discount|save)\b/i.test(m.text)) continue;
+        if (!/your (?:subscription|membership|free trial)|next (?:payment|billing|charge)|auto.?pay|renews|renewal date|trial ends|subscribing to/i.test(m.text)) continue;
+      }
       const parts = ocr ? m.text.split(/\n(?=[^\n]{1,80}\n)/) : [m.text];
       const groups: string[] = [];
       for (const part of parts) {
@@ -110,7 +144,7 @@ export function Imports() {
         );
         if (parsed.kind !== "parsed" && !brand) continue;
         const r = parsed.kind === "parsed" ? parsed.review : null;
-        const name = brand?.name || r?.name || "";
+        const name = (provider && provider.name) || brand?.name || r?.name || "";
         if ([...services, ...rows, ...found].some((x) => norm(x.name) === norm(name))) continue;
         const dates = r?.chargeChoices || [];
         found.push({
@@ -126,8 +160,18 @@ export function Imports() {
         });
       }
     }
-    set((prev) => [...prev, ...found]);
-    say(found.length + " new candidates. Verify each field against the source before selecting.");
+    setPrices(prev => {
+      const byService = new Map<string,Evidence>();
+      for (const message of [...prev,...changes]) {
+        const match=proposedPrice(message,services);
+        if(!match) continue;
+        const existing=byService.get(match.service.id);
+        if(!existing || Number(message.received)>Number(existing.received)) byService.set(match.service.id,message);
+      }
+      return [...byService.values()];
+    });
+    set((prev) => [...prev, ...found.filter(x=>!prev.some(y=>y.key===x.key))]);
+    say(found.length + " new subscription candidates. Verify details against the source before saving.");
   }
   async function save() {
     const seen = new Set(services.map((s) => norm(s.name)));
@@ -191,6 +235,16 @@ export function Imports() {
         <div className="flex flex-wrap gap-4">
           {connected ? (
             <>
+              {available && <label><input type="checkbox" checked={background}
+                onChange={e=>{
+                  const enabled=e.target.checked;
+                  void run(async()=>{
+                    const result=await mail("background",{enabled});
+                    if(!enabled) clearMail();
+                    showQueue(result);
+                  });
+                }} /> Scan new Gmail messages hourly, even when RenewCue is closed. Keep up to 50 encrypted review excerpts for 30 days. Turn off to clear them.</label>}
+              {scanNote && <span>{scanNote}</span>}
               <button
                 onClick={() =>
                   run(async () => {
@@ -207,8 +261,7 @@ export function Imports() {
                   run(async () => {
                     await mail("disconnect");
                     connect(false);
-                    next("");
-                    set((prev) => prev.filter((x) => x.key.startsWith("ocr:")));
+                    clearMail();
                   })
                 }
               >
@@ -272,6 +325,23 @@ export function Imports() {
         />
       </label>
       <p role="status">{busy ? "Working…" : msg}</p>
+      {prices.map(m=>{
+        const proposal=proposedPrice(m,services);
+        if(!proposal) return null;
+        const {service,amount,change}=proposal;
+        const summary=service.name+" · "+service.currency+" "+service.amount+" → "+amount+
+          (change.percent==null?"":" ("+change.percent+"% "+change.direction.toLowerCase()+")");
+        return <div key={m.id} className="grid gap-2 rounded-lg border border-line p-3">
+          <strong>{summary}</strong>
+          <p className="whitespace-pre-wrap break-words text-xs">{m.text.slice(0,600)}</p>
+          <button onClick={()=>run(async()=>{
+            if(await upsertService({...service,amount,history:[{id:"gmail:"+m.id,at:TODAY,text:"Confirmed price change: "+summary},...service.history]}))
+              setPrices(prev=>prev.filter(x=>x.id!==m.id));
+            else say("Could not confirm this price. Refresh and check the current subscription.");
+          })}>I verified this price is now effective</button>
+          <button onClick={()=>setPrices(prev=>prev.filter(x=>x.id!==m.id))}>Dismiss</button>
+        </div>;
+      })}
       {rows.map((r) => {
         const patch = (v: Partial<Draft>) =>
           set((prev) => prev.map((x) => (x.key === r.key ? { ...x, ...v } : x)));

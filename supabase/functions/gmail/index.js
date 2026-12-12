@@ -1,5 +1,6 @@
-import { authorization, exchange, refresh, listMessages, seal, unseal } from "../_shared/gmail.mjs";
-import { vault, keyBytes, disconnect, extract } from "../_shared/mail-store.mjs";
+import { fetchPage, scanStatus, ownerPath, scanStore, runScan } from "../_shared/gmail-scan.mjs";
+import { authorization, exchange, seal, unseal } from "../_shared/gmail.mjs";
+import { vault, keyBytes, disconnect } from "../_shared/mail-store.mjs";
 const env = (k) => Deno.env.get(k);
 Deno.serve(async (req) => {
   const origin = env("APP_ORIGIN");
@@ -9,6 +10,17 @@ Deno.serve(async (req) => {
     "Cache-Control": "no-store",
   };
   const reply = (data, status = 200) => Response.json(data, { headers, status });
+  const config = {
+    clientId: env("GMAIL_CLIENT_ID"), clientSecret: env("GMAIL_CLIENT_SECRET"),
+    redirectUri: origin + "/gmail-callback.html",
+  };
+  if (req.headers.has("x-gmail-scan-token")) {
+    const secret = env("GMAIL_SCAN_TOKEN");
+    if (req.method !== "POST" || !secret || secret.length < 32 ||
+        req.headers.get("x-gmail-scan-token") !== secret) return reply({},403);
+    try { await runScan(config); return reply({}); }
+    catch { return reply({},502); }
+  }
   if (!origin || req.headers.get("origin") !== origin) return reply({}, 403);
   if (req.method === "OPTIONS") return reply({});
   if (req.method !== "POST") return reply({}, 405);
@@ -28,12 +40,15 @@ Deno.serve(async (req) => {
       await disconnect(id);
       return reply({ connected: false });
     }
-    if (input.action === "status") return reply({ connected: !!(await vault(id, "grant")) });
-    const config = {
-      clientId: env("GMAIL_CLIENT_ID"),
-      clientSecret: env("GMAIL_CLIENT_SECRET"),
-      redirectUri: origin + "/gmail-callback.html",
-    };
+    if (input.action === "status") return reply({ connected: !!(await vault(id, "grant")), backgroundAvailable: !!env("GMAIL_SCAN_TOKEN") });
+    if (input.action === "queue") return reply(await scanStatus(id));
+    if (input.action === "background") {
+      if (input.enabled === false) await scanStore(ownerPath(id),"DELETE");
+      else if (input.enabled === true && env("GMAIL_SCAN_TOKEN")?.length >= 32 && await vault(id,"grant"))
+        await scanStore("gmail_scans","POST",{owner_id:id});
+      else return reply({},400);
+      return reply(await scanStatus(id));
+    }
     const key = keyBytes();
     if (!config.clientId || !config.clientSecret) throw Error();
     if (input.action === "start") {
@@ -49,24 +64,7 @@ Deno.serve(async (req) => {
       return reply({ connected: true });
     }
     if (input.action !== "scan") return reply({}, 400);
-    const { access_token } = await refresh(config, await unseal(await vault(id, "grant"), key, id));
-    const page = await listMessages(access_token, input.page);
-    const messages = [];
-    for (const item of (page.messages || []).slice(0, 10)) {
-      if (!/^[a-f0-9]+$/i.test(item.id)) continue;
-      const r = await fetch(
-        "https://gmail.googleapis.com/gmail/v1/users/me/messages/" +
-          item.id +
-          "?format=full&fields=id,internalDate,snippet,payload",
-        {
-          headers: { Authorization: "Bearer " + access_token },
-          redirect: "error",
-          signal: AbortSignal.timeout(8000),
-        },
-      );
-      if (r.ok) messages.push(extract(await r.json()));
-    }
-    return reply({ messages, page: page.nextPageToken });
+    return reply(await fetchPage(id, config, input.page));
   } catch {
     return reply({ error: "Mailbox operation failed" }, 502);
   }

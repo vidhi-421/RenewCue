@@ -31,9 +31,9 @@ export async function unseal(value,keyBytes,owner) {
  const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(value.iv),additionalData:new TextEncoder().encode(owner)},key,new Uint8Array(value.data))
  return JSON.parse(new TextDecoder().decode(bytes))
 }
-export async function listMessages(token,pageToken,fetcher=fetch) {
+export async function listMessages(token,pageToken,fetcher=fetch,after) {
  const url=new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
- url.search=new URLSearchParams({maxResults:'10',q:'newer_than:90d {subscription renewal autopay "free trial" "recurring payment"}',...(pageToken?{pageToken}:{})}).toString()
+ url.search=new URLSearchParams({maxResults:'10',q:(after ? 'after:'+after : 'newer_than:90d')+' {subscription renewal autopay "free trial" "recurring payment" "price change" "price increase"}',...(pageToken?{pageToken}:{})}).toString()
  const response=await fetcher(url,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(10000)})
  if(!response.ok) throw Error('Gmail sync failed')
  return response.json()

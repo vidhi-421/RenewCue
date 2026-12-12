@@ -57,12 +57,21 @@ export function extract(m) {
       );
     return (p.parts || []).map(plain).join("\n").trim();
   }
-  const date = new Date(Number(m.internalDate)).toISOString().slice(0, 10);
+  const received = Number(m.internalDate);
+  const date = new Date(received).toISOString().slice(0, 10);
+  // Use the receiving server's first result, never a claim in the subject/body.
+  const auth = String(headers.find(h => h.name.toLowerCase() === "authentication-results")?.value ?? "");
+  const from = header("from").toLowerCase();
+  const sender = from.match(/@([a-z0-9.-]+)>?$/)?.[1];
+  const aligned = auth.match(/(?:^|;)\s*dmarc=pass\b[^;]*?\bheader\.from=([a-z0-9.-]+)(?=\s|;|$)/i)?.[1];
+  const domain = /^\s*mx\.google\.com\s*;/i.test(auth) && sender && sender === aligned?.toLowerCase() &&
+    headers.filter(h => h.name.toLowerCase() === "from").length === 1 ? sender : null;
   const text = (plain(m.payload) || m.snippet || "")
     .split(/\n(?:On .+ wrote:|>)/)[0]
     .slice(0, 20000);
   return {
     id: m.id,
+    domain, received,
     date,
     text:
       "From: " +
@@ -75,7 +84,7 @@ export function extract(m) {
       text
         .split(/\n/)
         .filter((l) =>
-          /renew|subscription|trial|billing|payment|charge|cancel|autopay|₹|\$|INR|USD|monthly|yearly/i.test(
+          /renew|subscription|trial|billing|payment|charge|cancel|autopay|price|₹|\$|INR|USD|monthly|yearly/i.test(
             l,
           ),
         )

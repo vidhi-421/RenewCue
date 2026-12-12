@@ -1,7 +1,8 @@
 import { payments } from '../lib/types'
 import { forecast } from '../lib/forecast'
 import { ServiceLogo } from "../components/ServiceLogo";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getSupabase } from "../lib/supabase";
 import { useStore } from "../store";
 import { fmtDay, fmtLong, TODAY, daysFromToday, msToLocal } from "../lib/dates";
 import { fmtMoney, reminderFor } from "../lib/reminders";
@@ -17,6 +18,29 @@ import {
 } from "../components/icons";
 
 const panel = "rounded-[10px] border border-line bg-white shadow-[0_2px_4px_#24123104]";
+
+function DeliveredReminders() {
+  const [items, setItems] = useState<{id:string; message:string}[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      const {data,error} = await getSupabase().from("notifications").select("id,message")
+        .order("created_at",{ascending:false}).limit(20);
+      if (active) { setItems(data ?? []); setFailed(!!error); }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh,60000);
+    document.addEventListener("visibilitychange",refresh);
+    return () => {active=false; clearInterval(timer); document.removeEventListener("visibilitychange",refresh)};
+  },[]);
+  if (failed) return <p role="status">Recent reminders could not be loaded.</p>;
+  return items.length ? <section className={panel+" p-4 text-sm"}>
+    <h2>Recent reminders</h2>
+    {items.map(item=><p className="mt-2" key={item.id}>{item.message}</p>)}
+  </section> : null;
+}
 
 export function Dashboard() {
   const { services, settings, navigate, route, openSheet } = useStore();
@@ -113,6 +137,7 @@ export function Dashboard() {
           <span className="max-w-28 truncate max-sm:hidden">{settings.name}</span>
         </button>
       </header>
+      {reminders && !settings.demoProfile && <DeliveredReminders key={settings.email} />}
       <div className="flex items-center justify-between border-t border-line py-5">
         <div>
           <h2 className="text-lg">

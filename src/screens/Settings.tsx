@@ -1,4 +1,5 @@
 import {Imports} from '../components/Imports'
+import {getSupabase} from '../lib/supabase'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { TIMEZONES, tzAbbr } from '../lib/dates'
@@ -60,18 +61,57 @@ export function SettingsScreen({ section }: { section?: string }) {
   const previewItem = candidates.find((c) => c.s.id === previewId) ?? candidates[0]
   const waOn = settings.channels.whatsapp && !!settings.phone?.verified
 
-  const save = () => {
+  const [savingProfile, setSavingProfile] = useState(false)
+  const save = async () => {
     if (!p.name.trim()) {
       setNameError('Enter the name RenewCue should use in messages.')
       document.getElementById('profile')?.scrollIntoView({ behavior: 'smooth' })
       return
+    }
+    if (!settings.demoProfile) {
+      if (savingProfile) return
+      setSavingProfile(true)
+      try {
+        const client = getSupabase()
+        const {data:{user}} = await client.auth.getUser()
+        if (!user || user.email !== settings.email) throw Error()
+        if (p.name.trim() !== saved.name || p.timezone !== saved.timezone) {
+          await client.from('profiles').update({full_name:p.name.trim(),timezone:p.timezone})
+            .eq('user_id',user.id).select('user_id').single().throwOnError()
+          updateSettings({name:p.name.trim(),timezone:p.timezone})
+        }
+        if (p.defaultLead !== saved.defaultLead || p.language !== saved.language) {
+          await client.from('user_preferences').update({lead_days:p.defaultLead,language:p.language})
+            .eq('user_id',user.id).select('user_id').single().throwOnError()
+        }
+      } catch {
+        toast('Could not confirm all settings. Refresh to check saved changes.', 'neutral')
+        return
+      } finally { setSavingProfile(false) }
     }
     updateSettings({ ...p, name: p.name.trim() })
     const r = previewItem?.r
     toast(r && r.state === 'scheduled' ? `Settings saved · ${previewItem.s.name} reminder ${r.when}` : 'Settings saved')
   }
 
+  const [savingChannel, saving] = useState(false)
   const setChannel = (k: keyof Settings['channels'], v: boolean) => {
+    if (k === 'inApp' && !settings.demoProfile) {
+      if (savingChannel) return
+      saving(true)
+      void (async () => {
+        try {
+          const client = getSupabase()
+          const {data:{user}} = await client.auth.getUser()
+          if (!user || user.email !== settings.email) throw Error()
+          await client.from('user_preferences').update({in_app_enabled:v})
+            .eq('user_id', user.id).select('user_id').single().throwOnError()
+          updateSettings({channels:{...settings.channels,inApp:v}})
+        } catch { toast('Could not save in-app reminders.', 'neutral') }
+        finally { saving(false) }
+      })()
+      return
+    }
     if (k === 'whatsapp' && v && !settings.phone?.verified) {
       if(!settings.demoProfile){toast('WhatsApp verification is not enabled yet.', 'neutral');return}
       setWaSetup(true)
@@ -169,6 +209,9 @@ export function SettingsScreen({ section }: { section?: string }) {
         <div className="mt-6">
           <p className="text-support font-medium">Channels</p>
           <div className="mt-1 divide-y divide-line border-y border-line">
+            {!settings.demoProfile && <Switch checked={settings.channels.inApp}
+              onChange={v=>setChannel('inApp',v)} label="In-app reminders"
+              description={savingChannel ? 'Saving…' : 'See renewal, trial and cancellation alerts in Reminders.'} />}
             <div>
               <Switch
                 checked={waOn}

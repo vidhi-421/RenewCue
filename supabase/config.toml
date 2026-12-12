@@ -18,3 +18,7 @@ verify_jwt = false
 [functions.delete-account]
 entrypoint = "./functions/delete-account/index.js"
 verify_jwt = false
+
+[functions.cuevoice]
+entrypoint = "./functions/cuevoice/index.js"
+verify_jwt = true

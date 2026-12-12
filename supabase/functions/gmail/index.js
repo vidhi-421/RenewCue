@@ -3,11 +3,14 @@ import { authorization, exchange, seal, unseal } from "../_shared/gmail.mjs";
 import { vault, keyBytes, disconnect } from "../_shared/mail-store.mjs";
 const env = (k) => Deno.env.get(k);
 Deno.serve(async (req) => {
-  const origin = env("APP_ORIGIN");
+  const requested = req.headers.get("origin");
+  const origin = requested && [env("APP_ORIGIN"),env("GMAIL_APP_ORIGIN")].includes(requested)
+    ? requested : "";
   const headers = {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization,apikey,content-type,x-client-info",
     "Cache-Control": "no-store",
+    "Vary": "Origin",
   };
   const reply = (data, status = 200) => Response.json(data, { headers, status });
   const config = {
@@ -53,11 +56,11 @@ Deno.serve(async (req) => {
     if (!config.clientId || !config.clientSecret) throw Error();
     if (input.action === "start") {
       const record = await authorization(config);
-      await vault(id, "state", "POST", await seal(record, key, id + ":state"));
+      await vault(id, "state", "POST", await seal(record, key, id + ":state:" + origin));
       return reply({ url: record.url });
     }
     if (input.action === "finish") {
-      const record = await unseal(await vault(id, "state", "DELETE"), key, id + ":state");
+      const record = await unseal(await vault(id, "state", "DELETE"), key, id + ":state:" + origin);
       const grant = await exchange(config, record, input);
       if (!grant.refresh_token) throw Error();
       await vault(id, "grant", "POST", await seal(grant.refresh_token, key, id));

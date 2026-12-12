@@ -5,7 +5,7 @@ import { brands, identifyBrand } from "../lib/brands";
 import { parseEmail } from "../lib/parser";
 import { TODAY } from "../lib/dates";
 import type { Service } from "../lib/types";
-import { proposedPrice, verifiedProvider, type Evidence } from "../lib/mailEvidence";
+import { cancellationNotice, proposedPrice, proposedRenewal, verifiedProvider, type Evidence } from "../lib/mailEvidence";
 
 type Draft = {
   key: string;
@@ -35,6 +35,8 @@ export function Imports() {
   const [background, enable] = useState(false);
   const [available, setAvailable] = useState(false);
   const [prices, setPrices] = useState<Evidence[]>([]);
+  const [renewals, setRenewals] = useState<Evidence[]>([]);
+  const [cancellations, setCancellations] = useState<Evidence[]>([]);
   const [scanNote, note] = useState("");
   const [page, next] = useState("");
   const popup = useRef<Window | null>(null);
@@ -93,6 +95,8 @@ export function Imports() {
   }
   function clearMail() {
     setPrices([]);
+    setRenewals([]);
+    setCancellations([]);
     next("");
     note("");
     enable(false);
@@ -105,7 +109,22 @@ export function Imports() {
       const provider = !ocr && verifiedProvider(m);
       if (!ocr && m.domain !== undefined) {
         if (!provider) continue;
+        if (cancellationNotice(m)) {
+          if (m.received && Math.abs(Date.now()-m.received)<30*86400000)
+            setCancellations(prev => prev.some(x=>x.id===m.id) ? prev : [...prev,m]);
+          continue;
+        }
+        if (/cancel(?:l)?ed|will not renew|cancellation (?:confirmed|pending)/i.test(m.text)) continue;
         if (proposedPrice(m, services)) { changes.push(m); continue; }
+        const renewal = proposedRenewal(m,services);
+        if (renewal) {
+          setRenewals(prev => {
+            const old=prev.find(x=>verifiedProvider(x)?.id===provider.id);
+            if(old && Number(old.received)>=Number(m.received)) return prev;
+            return [...prev.filter(x=>x!==old),m];
+          });
+          continue;
+        }
         if (/price (?:change|increase|decrease)|(?:offer|discount|save)\b/i.test(m.text)) continue;
         if (!/your (?:subscription|membership|free trial)|next (?:payment|billing|charge)|auto.?pay|renews|renewal date|trial ends|subscribing to/i.test(m.text)) continue;
       }
@@ -325,6 +344,36 @@ export function Imports() {
         />
       </label>
       <p role="status">{busy ? "Working…" : msg}</p>
+      {renewals.map(m=>{
+        const proposal=proposedRenewal(m,services);
+        if(!proposal) return null;
+        const {service,date}=proposal;
+        return <div key={m.id} className="grid gap-2 rounded-lg border border-line p-3">
+          <strong>{service.name} · Next charge {date}</strong>
+          <p className="whitespace-pre-wrap break-words text-xs">{m.text.slice(0,600)}</p>
+          <button onClick={()=>run(async()=>{
+            const nextCharge={date,time:null,tz:settings.timezone};
+            if(await upsertService({...service,nextCharge,history:[{id:"gmail:"+m.id,at:TODAY,text:"Confirmed next billing date: "+date},...service.history]}))
+              setRenewals(prev=>prev.filter(x=>x.id!==m.id));
+          })}>I verified this new billing date</button>
+          <button onClick={()=>setRenewals(prev=>prev.filter(x=>x.id!==m.id))}>Dismiss</button>
+        </div>;
+      })}
+      {cancellations.map(m=>{
+        const brand=verifiedProvider(m);
+        const matches=services.filter(s=>s.status==="active" && identifyBrand(s.name)?.id===brand?.id);
+        const service=matches[0];
+        if(!brand || matches.length!==1 || service.history.some(h=>h.id==="gmail:"+m.id)) return null;
+        return <div key={m.id} className="grid gap-2 rounded-lg border border-line p-3">
+          <strong>{service.name} · Cancellation notice · {m.date}</strong>
+          <p className="whitespace-pre-wrap break-words text-xs">{m.text.slice(0,600)}</p>
+          <button onClick={()=>run(async()=>{
+            if(await upsertService({...service,status:"cancelled",history:[{id:"gmail:"+m.id,at:TODAY,text:"Cancellation confirmed from Gmail"},...service.history]}))
+              setCancellations(prev=>prev.filter(x=>x.id!==m.id));
+          })}>I verified cancellation. Mark cancelled in RenewCue</button>
+          <button onClick={()=>setCancellations(prev=>prev.filter(x=>x.id!==m.id))}>Dismiss</button>
+        </div>;
+      })}
       {prices.map(m=>{
         const proposal=proposedPrice(m,services);
         if(!proposal) return null;

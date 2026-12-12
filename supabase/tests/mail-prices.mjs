@@ -1,9 +1,15 @@
 import assert from "node:assert/strict"
 import {createServer} from "vite"
 import {extract} from "../functions/_shared/mail-store.mjs"
+import {listMessages} from "../functions/_shared/gmail.mjs"
+await assert.rejects(listMessages("",null,async url=>{
+  for(const term of ["price increase","price decrease","price decreased","price decreasing"])
+    assert.ok(url.searchParams.get("q").includes('"'+term+'"'))
+  throw Error("query inspected")
+}),/^Error: query inspected$/)
 const vite=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}})
 try {
-  const {proposedPrice,verifiedProvider}=await vite.ssrLoadModule("/src/lib/mailEvidence.ts")
+  const {proposedPrice,proposedRenewal,verifiedProvider,cancellationNotice}=await vite.ssrLoadModule("/src/lib/mailEvidence.ts")
   const {forecast}=await vite.ssrLoadModule("/src/lib/forecast.ts")
   const {cueAnswer}=await vite.ssrLoadModule("/src/lib/cue.ts")
   const {TODAY}=await vite.ssrLoadModule("/src/lib/dates.ts")
@@ -13,9 +19,21 @@ try {
     {name:"Authentication-Results",value:"mx.google.com; dmarc=pass (p=REJECT) header.from=netflix.com"},
     {name:"Subject",value:"Your monthly subscription price will change from INR 100 to INR 125"}]}})
   assert.equal(verifiedProvider(msg).name,"Netflix")
+  const notice={...msg,text:msg.text.split("\n").slice(0,2).join("\n")+"\nYour subscription has been canceled"}
+  assert(cancellationNotice(notice))
+  assert(!cancellationNotice({...notice,domain:null}))
+  assert(!cancellationNotice({...notice,text:"From: Netflix\nDate: today\nIf your subscription has been cancelled"}))
   const change=proposedPrice(msg,[s])
   assert.equal(change.change.percent,25)
   const after={...s,amount:change.amount}
+  const decrease={...msg,text:msg.text.replace("change from INR 100 to INR 125","decrease from INR 125 to INR 100")}
+  assert.equal(proposedPrice(decrease,[after]).change.percent,20)
+  assert.equal(proposedPrice({...decrease,text:decrease.text.replace("decrease","increase")},[after]),undefined)
+  const renewal={...msg,text:msg.text.split("\n").slice(0,2).join("\n")+"\nYour monthly subscription renews on 10 March 2035 for INR 100"}
+  assert.equal(proposedRenewal(renewal,[s]).date,"2035-03-10")
+  assert.equal(proposedRenewal(renewal,[after]),undefined)
+  assert.equal(proposedRenewal({...renewal,text:renewal.text+" payment failed"},[s]),undefined)
+  assert.equal(proposedRenewal(renewal,[{...s,nextCharge:{date:"2035-03-10"}}]),undefined)
   for(const days of [7,30,90,365]) {
     assert.equal(forecast([after],TODAY,days).totals.INR,forecast([s],TODAY,days).totals.INR*1.25)
   }

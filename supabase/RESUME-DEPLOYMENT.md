@@ -13,8 +13,10 @@ pg_cron and pg_net are active. The single renewcue-minute schedule completed thr
 - The local consent-webhook test exercised unconfirmed phone denial, opt-in, opt-out, cancellation of pending work, signed synthetic events, replay and out-of-order persistence using isolated PostgreSQL. Live provider verification, webhook secrets, approved templates, delivery and recipient confirmation remain separate. Keep dispatch disabled.
 - Live destructive account deletion and cross-account tests require controlled disposable accounts. Prior isolated tests covered ownership and cascade behavior. Full platform Vault restoration was not needed for the tested application scope.
 
-## Non-WhatsApp follow-up
+## Non-WhatsApp checkpoint, 12 December 2026
 
-Gmail scanning and price review are implemented locally. Two new migrations, a dedicated scanner secret pair and gmail redeployment await production authorization. See GMAIL.md. The live preflight had no grants or imports, no new scanner objects and three pending in-app jobs with no sent jobs. The local Reminders view now reads notifications with owner RLS. Settings saves in-app preferences, lead time and timezone.
+Both Gmail migrations and the Gmail function are deployed. Do not replay them. Production recorded 51 successful scheduler checks with no failures and 312 successful reminder runs. No mailbox grants, scans, imports or notifications were present. Three pending in-app jobs were not overdue. The five-minute scheduler checks for due workers. Successful complete mailbox scans have a one-hour interval.
 
-Local checks passed for signed-in consent boundaries, grant-bound cleanup, encrypted queues, automated refresh with fixtures, comparative pricing, four forecast windows, and three distinct in-app alerts after two ticks. The deletion handler used fixture Auth and Google endpoints plus disposable PostgreSQL rows, preserving the control account. No live user was deleted. Live Google consent, confirmed import, disconnect and scheduled mailbox access remain outstanding.
+Application and Auth restore passed in isolation. Full Vault recovery remains unverified on Windows. Local fixtures covered encrypted queues, refresh, opt-out, owner isolation, deletion with a control account, three unique alert types, price evidence and four forecast windows. No production account was deleted.
+
+Pending release changes include additional price decrease search terms in the Gmail function and browser renewal review and conflicting price rejection. Confirm Google redirect registration for each origin before testing. A consenting mailbox is required for real scans, refresh, confirmed import, replay, opt-out and disconnect checks. Verify live notification receipts when due. Production deletion remains disabled.

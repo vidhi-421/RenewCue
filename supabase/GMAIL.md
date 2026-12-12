@@ -8,7 +8,7 @@ In Settings, connect Gmail, consent, scan and review only the entries supported 
 
 The approved Gmail SQL was applied directly. Do not replay it or the foundation. The application and Auth restore and migration test preserved all 37 existing tables. The full platform restore remains unverified because native Windows PostgreSQL lacks supabase_vault. Neither Gmail SQL nor its function uses Vault. If a deployment issue appears, stop imports and preserve the encrypted table and key while fixing forward.
 
-## Background scanning rollout (pending approval)
+## Background scanning rollout (deployed, retain for reference only)
 
 The live manual Gmail deployment and original migration stay in place. Do not replay earlier versions or change the reminder job. The new scheduler uses the installed Cron, pg_net and Vault extensions. It needs no platform restore.
 

@@ -1,8 +1,15 @@
 import { identifyBrand } from './brands'
 import { priceChange } from './priceChange'
+import { parseEmail } from './parser'
+import { TODAY } from './dates'
 import type { Service } from './types'
 
 export type Evidence = {id:string; domain?:string|null; text:string; date:string; received?:number}
+export function cancellationNotice(m:Evidence) {
+  const text=m.text.split('\n').slice(2).join('\n')
+  return !!verifiedProvider(m) && /\b(?:your (?:subscription|membership) (?:has been |is |was )?cancelled|your (?:membership|subscription) will not renew|cancellation confirmed|(?:subscription|membership) cancelled)\b/i.test(text.replace(/canceled/gi,'cancelled')) &&
+    !/\b(?:if|unless|would|could|may be|not cancelled|failed|request received|pending)\b/i.test(text)
+}
 export function verifiedProvider(m: Evidence) {
   if (!m.domain) return
   const display = m.text.split('\n')[0].replace(/^From:\s*/i,'').replace(/<[^>]*>/g,'').replace(/["']/g,'').trim()
@@ -25,6 +32,27 @@ export function proposedPrice(m:Evidence, services:Service[]) {
   const cycles=['weekly','monthly','quarterly','yearly'].filter(c=>new RegExp('\\b'+c+'\\b|per '+c.slice(0,-2)+'\\b','i').test(text))
   if(cycles.length!==1||cycles[0]!==s.frequency||a.toUpperCase()!==b.toUpperCase()||currency!==s.currency||Number(old)!==s.amount||Number(next)<=0) return
   const change=priceChange(s,{...s,amount:Number(next)})
+  if ((/\bincreas/i.test(changes[0][0]) && Number(next)<Number(old)) ||
+      (/\bdecreas/i.test(changes[0][0]) && Number(next)>Number(old))) return
   if(!change || s.history.some(event=>event.id==='gmail:'+m.id)) return
   return {service:s,amount:Number(next),change}
+}
+
+export function proposedRenewal(m: Evidence, services: Service[]) {
+  const provider = verifiedProvider(m)
+  if (!provider || !m.received || m.received > Date.now()+300000 || Date.now()-m.received > 30*86400000) return
+  const matches = services.filter(s => s.status==='active' && identifyBrand(s.name)?.id===provider.id)
+  const s=matches[0]
+  if (matches.length!==1 || s.plan!=='paid' || s.payment!=='recurring' ||
+      s.history.some(h=>h.id==='gmail:'+m.id)) return
+  const body=m.text.split('\n').slice(2).join('\n')
+  if (/cancel|will not renew|trial|failed|declined|offer|refund|price change|\bif\b/i.test(body) ||
+      !/renews|renewal date|next (?:billing|payment|charge)/i.test(body)) return
+  const parsed=parseEmail('Subscription\n'+body,[],[],true)
+  if(parsed.kind!=='parsed') return
+  const {chargeChoices,frequency,amount,currency}=parsed.review
+  const date=chargeChoices[0]?.date
+  if(chargeChoices.length!==1 || date<TODAY || (s.nextCharge && date<=s.nextCharge.date) ||
+     (frequency && frequency!==s.frequency) || (amount!=null && (amount!==s.amount || currency!==s.currency))) return
+  return {service:s,date}
 }

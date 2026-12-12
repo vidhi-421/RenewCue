@@ -10,7 +10,7 @@ type Draft = {
   key: string;
   name: string;
   amount: string;
-  currency: Service["currency"];
+  currency: Service["currency"] | "";
   date: string;
   frequency: string;
   trial: boolean;
@@ -91,6 +91,9 @@ export function Imports() {
         else groups.push(part);
       }
       for (const [index,text] of groups.entries()) {
+        const key = ocr ? "ocr:" + m.id + ":" + index : "gmail:" + m.id;
+        if (services.some(s => s.source.kind === "manual" && s.source.importKey === key) ||
+            [...rows, ...found].some(row => row.key === key)) continue;
         const brand = ocr
           ? brands.find((b) =>
               [b.name, ...b.aliases].some(
@@ -103,25 +106,21 @@ export function Imports() {
             text.replace(/autopay|mandate/gi, "subscription"),
           [],
           [],
+          true,
         );
         if (parsed.kind !== "parsed" && !brand) continue;
         const r = parsed.kind === "parsed" ? parsed.review : null;
         const name = brand?.name || r?.name || "";
-        if (ocr && services.some(s=>s.source.kind==="manual" && s.source.importKey==="ocr:"+m.id+":"+index)) continue;
         if ([...services, ...rows, ...found].some((x) => norm(x.name) === norm(name))) continue;
         const dates = r?.chargeChoices || [];
         found.push({
-          key: ocr ? "ocr:" + m.id + ":" + index : "gmail:" + m.id,
+          key,
           name,
-          currency: r?.currency || "INR",
+          currency: r?.amount != null ? r.currency : "",
           amount: r?.amount?.toString() ?? "",
           frequency: r?.frequency || "",
           trial: r?.plan === "trial",
-          date:
-            dates.length === 1 &&
-            /\d{1,2}\s+[a-z]{3,9},?\s+20\d\d/i.test(text.replace(/^Date:.*$/gm, ""))
-              ? dates[0].date
-              : "",
+          date: dates.length === 1 ? dates[0].date : "",
           selected: false,
           evidence: text.slice(0, 600),
         });
@@ -139,6 +138,7 @@ export function Imports() {
         !r.name.trim() ||
         seen.has(norm(r.name)) ||
         !r.date ||
+        !r.currency ||
         !r.amount.trim() ||
         !Number.isFinite(+r.amount) ||
         +r.amount < 0
@@ -289,6 +289,7 @@ export function Imports() {
                 value={r.currency}
                 onChange={(e) => patch({ currency: e.target.value as Draft["currency"] })}
               >
+                <option value="">Choose currency</option>
                 {["INR", "USD", "GBP", "EUR"].map((c) => (
                   <option key={c}>{c}</option>
                 ))}

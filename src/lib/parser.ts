@@ -13,11 +13,8 @@ const DATE_RE = /(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/**
- * Rule-based extraction, simulated locally. Real RenewCue would run this server-side
- * and discard the raw email once the fields below are extracted.
- */
-export function parseEmail(text: string, knownNames: string[], pendingNames: string[]): ParseResult {
+/** Live Gmail and OCR imports require explicit evidence for each proposed date. */
+export function parseEmail(text: string, knownNames: string[], pendingNames: string[], strict = false): ParseResult {
   const body = text.trim()
   const lower = body.toLowerCase()
   const known = [...knownNames, ...pendingNames].find((n) => lower.includes(n.toLowerCase()))
@@ -37,7 +34,8 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
   const brand = identifyBrand(inferred, sender.split('@')[1] ?? '')
   const name = brand?.name ?? inferred
   if (brand && [...knownNames, ...pendingNames].some(n => identifyBrand(n)?.id === brand.id)) return {kind: 'duplicate', name}
-  const money = body.match(/(₹|rs\.?|inr|\$|usd|€|eur|£|gbp)\s?([\d,]+(?:\.\d{1,2})?)/i)
+  const prices = [...body.matchAll(/(₹|\brs\.?|\binr|\$|\busd|€|\beur|£|\bgbp)\s?([\d,]+(?:\.\d{1,2})?)/gi)]
+  const money = strict && new Set(prices.map(p=>p[0].toLowerCase())).size > 1 ? null : prices[0]
   const currency: Currency = !money
     ? 'INR'
     : /\$|usd/i.test(money[1])
@@ -48,7 +46,9 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
           ? 'GBP'
           : 'INR'
   const amount = money ? Number(money[2].replace(/,/g, '')) : null
-  const frequency: Frequency | null = /per month|\/\s?month|monthly/i.test(body)
+  const frequency: Frequency | null = /quarterly|per quarter|every 3 months/i.test(body)
+    ? 'quarterly'
+    : /per month|\/\s?month|monthly/i.test(body)
     ? 'monthly'
     : /per year|\/\s?year|yearly|annual/i.test(body)
       ? 'yearly'
@@ -70,6 +70,13 @@ export function parseEmail(text: string, knownNames: string[], pendingNames: str
       if (month < 0) continue
       const explicit = sentence.slice(m.index!+m[0].length).match(/^,?\s+(20\d{2})/); const iso = `${explicit?.[1] ?? year}-${pad(month + 1)}-${pad(Number(m[1]))}`
       if (/^date:/i.test(sentence)) continue
+      if (strict) {
+        if (!explicit || !Number.isFinite(Date.parse(iso)) || new Date(iso).toISOString().slice(0,10) !== iso) continue
+        if (trial ? !/trial (?:ends|expires|end date)/i.test(sentence)
+          : !/next (?:billing|charge|payment|debit)|renews|renewal date|will be (?:charged|debited)/i.test(sentence)) continue
+        charge.push({ date: iso, sentence, label: trial ? 'Trial end' : 'Next charge' })
+        continue
+      }
       if (/(billing|charge|renew|payment)/i.test(sentence))
         charge.push({ date: iso, sentence, label: `Stated as “${sentence.match(/(next billing date|next charge|renews|payment)/i)?.[0] ?? 'billing'}”` })
       else if (/(access ends|trial ends|expires|ends on)/i.test(sentence))

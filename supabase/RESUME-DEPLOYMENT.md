@@ -1,5 +1,13 @@
 # Resume checkpoint
 
+## Backup attempt: 12 December 2026
+
+Resumed from 317709f, which followed 0a069e9. Existing uncommitted Meta changes were preserved. No new login or credential setup was attempted.
+
+The existing CLI's `db dump --linked --project-ref gjwlfmgxxlqvhmxadspl` stalled at `Initialising login role...` and was cancelled without a success result. No verified backup or isolated restore was obtained. PostgreSQL tools and Docker were not found on PATH or in their standard installation locations. The CLI needed execution outside the sandbox because its telemetry file is outside the workspace; this was a local filesystem restriction, not evidence of failed authorization.
+
+Production deployment remains blocked on a supported backup connection and an isolated PostgreSQL restore environment. Do not treat this attempt as a completed backup or retry login on that basis. No Gmail migration, function deployment, or secret configuration was performed; real Gmail authorization and discovery remain untested. Keep WhatsApp disabled. Resume at the backup gate below, preserving existing authorization and encrypted credentials.
+
 Confirmed by the owner: gjwlfmgxxlqvhmxadspl is the only project. Gmail has not been deployed elsewhere. The CLI authorization works. Do not repeat login, credential entry or completed tests.
 
 Saved Google credentials remain Windows-encrypted outside the repository. Preserve them and existing Meta configuration. WHATSAPP_ENABLED must remain false. Uncommitted Meta guard changes are intentionally preserved separately.

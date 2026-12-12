@@ -1,4 +1,4 @@
-import { refresh, listMessages, seal, unseal } from "./gmail.mjs";
+import { InvalidGmailPage, refresh, listMessages, seal, unseal } from "./gmail.mjs";
 import { vault, extract, keyBytes } from "./mail-store.mjs";
 
 export async function scanStore(path, method = "GET", body) {
@@ -73,9 +73,9 @@ export async function runScan(config) {
     const inbox=await seal({messages,...(result.page ? {page:result.page,start} : {})},key,aad);
     await scanStore(path,"PATCH",{lease:null,inbox,failed:false,due_at:due(result.page?5:60),
       scanned_at: result.page ? job.scanned_at : new Date(start).toISOString()});
-  } catch {
-    // Restart from the last completed watermark, including after a stale page token.
-    if (job.inbox) {
+  } catch (error) {
+    // Keep the encrypted cursor on transient failures. Restart a rejected cursor from the watermark.
+    if (job.inbox && error instanceof InvalidGmailPage) {
       const old = await unseal(job.inbox,key,aad);
       const messages = old.messages.filter(m=>m.received>now-30*86400000);
       job.inbox = await seal({messages},key,aad);

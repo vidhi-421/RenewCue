@@ -28,9 +28,10 @@ export function proposedPrice(m:Evidence, services:Service[]) {
   const changes=[...text.matchAll(/\b(?:price|fee|subscription cost)(?: will| is| has)? (?:change|increase|decrease|changing|increasing|decreasing|changed|increased|decreased) from (INR|USD|EUR|GBP|₹|€|£)\s*(\d+(?:\.\d{1,2})?) to (INR|USD|EUR|GBP|₹|€|£)\s*(\d+(?:\.\d{1,2})?)(?=\s|[.!](?:\s|$)|$)/gi)]
   if(changes.length!==1) return
   const [,a,old,b,next]=changes[0]
-  const currency=({'₹':'INR','€':'EUR','£':'GBP'} as Record<string,string>)[a]||a.toUpperCase()
+  const currencies: Record<string,string> = {'₹':'INR','€':'EUR','£':'GBP'}
+  const currency = currencies[a] ?? a.toUpperCase()
   const cycles=['weekly','monthly','quarterly','yearly'].filter(c=>new RegExp('\\b'+c+'\\b|per '+c.slice(0,-2)+'\\b','i').test(text))
-  if(cycles.length!==1||cycles[0]!==s.frequency||a.toUpperCase()!==b.toUpperCase()||currency!==s.currency||Number(old)!==s.amount||Number(next)<=0) return
+  if(cycles.length!==1||cycles[0]!==s.frequency||currency!==(currencies[b] ?? b.toUpperCase())||currency!==s.currency||Number(old)!==s.amount||Number(next)<=0) return
   const change=priceChange(s,{...s,amount:Number(next)})
   if ((/\bincreas/i.test(changes[0][0]) && Number(next)<Number(old)) ||
       (/\bdecreas/i.test(changes[0][0]) && Number(next)>Number(old))) return

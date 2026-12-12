@@ -1,12 +1,16 @@
 import assert from "node:assert/strict"
 import {createServer} from "vite"
 import {extract} from "../functions/_shared/mail-store.mjs"
-import {listMessages} from "../functions/_shared/gmail.mjs"
+import {InvalidGmailPage,listMessages} from "../functions/_shared/gmail.mjs"
 await assert.rejects(listMessages("",null,async url=>{
   for(const term of ["price increase","price decrease","price decreased","price decreasing"])
     assert.ok(url.searchParams.get("q").includes('"'+term+'"'))
   throw Error("query inspected")
 }),/^Error: query inspected$/)
+for (const status of [400,429,503]) {
+  await assert.rejects(listMessages("", "cursor", async()=>new Response(null,{status})),
+    error => (error instanceof InvalidGmailPage) === (status===400))
+}
 const vite=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}})
 try {
   const {proposedPrice,proposedRenewal,verifiedProvider,cancellationNotice}=await vite.ssrLoadModule("/src/lib/mailEvidence.ts")
@@ -25,6 +29,7 @@ try {
   assert(!cancellationNotice({...notice,text:"From: Netflix\nDate: today\nIf your subscription has been cancelled"}))
   const change=proposedPrice(msg,[s])
   assert.equal(change.change.percent,25)
+  assert.equal(proposedPrice({...msg,text:msg.text.replace("INR 125","₹125")},[s]).amount,125)
   const after={...s,amount:change.amount}
   const decrease={...msg,text:msg.text.replace("change from INR 100 to INR 125","decrease from INR 125 to INR 100")}
   assert.equal(proposedPrice(decrease,[after]).change.percent,20)

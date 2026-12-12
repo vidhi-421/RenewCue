@@ -352,7 +352,7 @@ export function Imports() {
           <strong>{service.name} · Next charge {date}</strong>
           <p className="whitespace-pre-wrap break-words text-xs">{m.text.slice(0,600)}</p>
           <button onClick={()=>run(async()=>{
-            const nextCharge={date,time:null,tz:settings.timezone};
+            const nextCharge={date,time:service.nextCharge?.time ?? null,tz:service.nextCharge?.tz ?? settings.timezone};
             if(await upsertService({...service,nextCharge,history:[{id:"gmail:"+m.id,at:TODAY,text:"Confirmed next billing date: "+date},...service.history]}))
               setRenewals(prev=>prev.filter(x=>x.id!==m.id));
           })}>I verified this new billing date</button>

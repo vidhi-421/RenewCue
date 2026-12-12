@@ -1,3 +1,10 @@
+# Deployment checkpoint
+
+The 12 December backup attempt below was superseded. PostgreSQL 17.12 tools and the existing CLI session pooler with the granted postgres role produced a full logical dump and password-free roles backup. The archive passed Windows DPAPI round-trip and SHA-256 checks. The isolated public and auth restore passed. Full platform restoration requires a compatible Vault runtime.
+
+All 614 compared foundation definitions and grants matched the restored and live database before Gmail. The Gmail migration and function deployment completed. RLS, client denial, service access, unique index and unchanged subscription and enabled preference counts passed. Live preflight returned 200, unauthenticated POST 401 and foreign origin 403. See GMAIL.md for pending consent. Migration history remains separate. Do not rerun the foundation or Gmail SQL. No other production rollout is included in this checkpoint.
+
+## Previous notes for reference only
 # Resume checkpoint
 
 ## Backup attempt: 12 December 2026
@@ -45,3 +52,4 @@ Verify exactly one renewcue-minute job, two successful executions and no duplica
 If deployment fails, stop the named Cron job and keep dispatch disabled. Preserve new data and investigate a forward fix. Do not automatically drop tables/columns or overwrite production from backup. Restoring can discard writes after the backup and requires explicit approval.
 
 Outstanding live evidence: recoverable backup, definition-level schema comparison, real Gmail authorization/discovery/import confirmation, two-account isolation, deletion cleanup and deployed Cron behavior. OCR accuracy, cancellation guidance and Ask Cue checks remain separately tracked. No new tests or production operations were run while saving this checkpoint.
+

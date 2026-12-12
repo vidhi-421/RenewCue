@@ -1,0 +1,6 @@
+project_id = "renewcue"
+
+[functions.gmail]
+entrypoint = "./functions/gmail/index.js"
+# The handler checks the user access token with Supabase Auth on every POST.
+verify_jwt = false

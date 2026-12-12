@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { localizeCue } from '../lib/cueLanguage'
 import { getSupabase } from '../lib/supabase'
 
 export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>void;answer?:string}) {
@@ -18,7 +19,8 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     stopPlayback()
     status('Preparing speech…')
     try{
-      const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:answer.slice(0,600),language:language==='indic-auto'?spokenLanguage:language}})
+      const target=language==='indic-auto'?spokenLanguage:language
+      const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:localizeCue(answer,target).slice(0,600),language:target}})
       if(!active.current)return
       if(error || !(data instanceof Blob))throw Error()
       audioUrl.current=URL.createObjectURL(data)

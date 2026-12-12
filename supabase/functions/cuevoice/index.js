@@ -1,7 +1,7 @@
+import { canonicalCommand, instructions } from './actions.mjs'
 const env = name => Deno.env.get(name)
 const base = 'https://api.vachana.ai'
 const languages = ['indic-auto','hi-IN','en-IN']
-const intents = ['upcoming','forecast','trial','price','savings','cancel_guidance','unknown']
 
 Deno.serve(async req => {
   const origin = req.headers.get('origin')
@@ -34,7 +34,7 @@ Deno.serve(async req => {
       providerHeaders['Content-Type']='application/json'
       if(data.action==='intent'){
         path='/v1/chat/completions'
-        body=JSON.stringify({model:'evon-v3.5',messages:[{role:'system',content:'Classify this user question. Return exactly one label: '+intents.join(', ')},{role:'user',content:data.text}],max_tokens:24})
+        body=JSON.stringify({model:'evon-v3.5',messages:[{role:'system',content:instructions},{role:'user',content:data.text}],max_tokens:160})
       }else if(data.action==='speak' && languages.slice(1).includes(data.language)){
         path='/api/v1/tts/inference'
         body=JSON.stringify({text:data.text,model:'timbre-v3.0',voice:'Shivani',language:data.language,audio_config:{encoding:'linear_pcm',container:'wav',sample_rate:48000}})
@@ -45,7 +45,6 @@ Deno.serve(async req => {
     if(path.endsWith('inference'))return new Response(response.body,{headers:{...headers,'Content-Type':'application/octet-stream'}})
     const data=await response.json()
     if(path==='/stt/v3')return reply({text:String(data.transcript??'').slice(0,600),language:data.detected_language_code})
-    const intent=data.choices?.[0]?.message?.content?.trim()
-    return reply({intent:intents.includes(intent)?intent:'unknown'})
+    return reply({command:canonicalCommand(JSON.parse(data.choices?.[0]?.message?.content??'null'))})
   }catch{return reply({error:'Voice request failed'},502)}
 })

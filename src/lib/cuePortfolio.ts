@@ -10,13 +10,23 @@ export function portfolioAnswer(query:string,services:Service[],selected:Service
     const trials=services.filter(s=>s.status==='active'&&s.plan==='trial'&&s.trialEnd&&Date.parse(s.trialEnd.date)>=+base&&Date.parse(s.trialEnd.date)<limit)
     return {grounded:true,text:trials.map(s=>s.name+' · '+s.trialEnd?.date).join('\n')||'No confirmed trial expirations in the next 30 days.'}
   }
-  if(/increased in price|price increases/.test(q)){
-    const increases=services.flatMap(s=>s.history.filter(h=>h.text.startsWith('Price changed from ')&&h.text.includes('· Increase of')).map(h=>s.name+' · '+h.at+' · '+h.text))
-    return {grounded:true,text:increases.join('\n')||'No recorded price increases.'}
+  if(/increased in price|price increases|price decreases|decreased in price/.test(q)){
+    const direction=q.includes('decreas')?'Decrease':'Increase'
+    const increases=services.flatMap(s=>s.history.filter(h=>h.text.startsWith('Price changed from ')&&h.text.includes('· '+direction+' of')).map(h=>s.name+' · '+h.at+' · '+h.text))
+    return {grounded:true,text:increases.join('\n')||'No recorded price '+direction.toLowerCase()+'s.'}
   }
-  const nextMonth=/next month|अगले महीने|agle mahine/.test(q)
+  const budget=/^(?:monthly )?budget (inr|usd|eur|gbp|₹)\s*(\d{1,8}(?:\.\d{1,2})?)$/.exec(q)
+  if(budget){
+    const currency=budget[1]==='₹'?'INR':budget[1].toUpperCase()
+    const f=forecast(services,next.toISOString().slice(0,10),(+end-+next)/86400000)
+    const total=f.totals[currency]??0
+    const gap=Math.max(0,Math.round((total-Number(budget[2]))*100)/100)
+    const largest=f.charges.filter(c=>c.currency===currency).sort((a,b)=>b.amount-a.amount)[0]
+    return {grounded:true,text:'Next month: '+currency+' '+total+'. '+(gap?'Over budget by '+currency+' '+gap+'. Review '+services.find(s=>s.id===largest?.id)?.name+' before renewal.':'Within the stated budget.')+(f.omitted.length?' Incomplete billing records excluded.':'')}
+  }
+  const nextMonth=/monthly subscription expenses|next month|अगले महीने|agle mahine/.test(q)
   const annual=/annual forecast|next year|अगले साल/.test(q)
-  const upcoming=/upcoming payments|upcoming renewals|आगामी भुगतान/.test(q)
+  const upcoming=/financial briefing|upcoming payments|upcoming renewals|आगामी भुगतान/.test(q)
   const savings=q.includes('save by cancelling '+selected.name.toLowerCase())
   if(!nextMonth&&!annual&&!upcoming&&!savings)return
   const days=nextMonth?(+end-+next)/86400000:annual||savings?365:30

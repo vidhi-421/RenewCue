@@ -7,6 +7,8 @@ import { diffHistory } from './ServiceSheet'
 import { getSupabase } from '../lib/supabase'
 import { portfolioAnswer } from '../lib/cuePortfolio'
 import { TODAY } from '../lib/dates'
+import { billingDetails, newVoiceService } from '../lib/cueCreate'
+import type { Service } from '../lib/types'
 import { proposedCueEdit } from '../lib/cueEdit'
 import { VoiceInput } from '../components/VoiceInput'
 import { CueMark } from '../components/brand'
@@ -19,14 +21,17 @@ type Mode = 'ready' | 'listening' | 'thinking' | 'answered'
 const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function AskCue() {
-  const { cue, services, settings, openSheet, upsertService, closeCue, navigate } = useStore()
+  const { cue, services, settings, upsertService, closeCue, navigate } = useStore()
   const s = services.find((x) => x.id === cue)
   const [thread, setThread] = useState<Turn[]>([])
   const [mode, setMode] = useState<Mode>(thread.length ? 'answered' : 'ready')
   const [turns, setTurns] = useState<[number, number, number]>([0, 0, 0])
   const [proposal, propose] = useState<{command:string;before:typeof s}|null>(null)
+  const [adding,setAdding]=useState('')
+  const [creation,setCreation]=useState<Service|null>(null)
   const [feedback, report] = useState('')
   const saving=useRef(false)
+  const confirmButton=useRef<HTMLButtonElement>(null)
   const transcript = useRef('')
   const [draft, setDraft] = useState('')
   const headRef = useRef<HTMLHeadingElement>(null)
@@ -46,7 +51,7 @@ export function AskCue() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => { setThread([]); propose(null); report(''); setDraft('') }, [cue])
+  useEffect(() => { setThread([]); setAdding('');setCreation(null);propose(null); report(''); setDraft('') }, [cue])
 
   if (!s) return null
 
@@ -64,12 +69,29 @@ export function AskCue() {
     })
 
   const ask = async (q: string, via: Turn['via']) => {
-    const text = q.trim()
+    let text = q.trim()
     if (!text || !s) return
+    if((creation || proposal) && /^(confirm|yes confirm|हाँ पुष्टि करें|पुष्टि करें|haan confirm)$/i.test(text)){confirmButton.current?.click();return}
+    if(/^(cancel|रद्द करें)$/i.test(text)){setAdding('');setCreation(null);propose(null);report('');return}
     propose(null)
     report('')
+    if(via==='voice' && !settings.demoProfile){
+      try{
+        const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
+        if(!error && typeof data?.command==='string')text=data.command
+      }catch{/* The reviewed transcript still supports the local command parser. */}
+    }
+    setCreation(null)
     const add=/^add my (.{1,70}) subscription$/i.exec(text)
-    if(add){closeCue();openSheet({kind:'add',tab:'manual',prefillName:add[1]});return}
+    if(add || adding){
+      if(settings.demoProfile){report('Sign in to add a subscription.');return}
+      if(text.toLowerCase()==='cancel'){setAdding('');return}
+      const name=add?.[1]??adding
+      if(services.some(item=>item.name.toLowerCase()===name.toLowerCase())){setAdding('');report('This subscription already exists.');return}
+      const details=add?undefined:billingDetails(text)
+      if(!details){setAdding(name);report('For '+name+', give the currency, amount, billing cycle and next date, for example INR 499 monthly on 2027-01-31. Say cancel to stop.');return}
+      setAdding('');setCreation(newVoiceService(name,details,settings.timezone));return
+    }
     const cancel=/^help me cancel (.{1,70})$/i.exec(text)
     if(cancel){
       const matches=services.filter(service=>service.name.toLowerCase()===cancel[1].toLowerCase())
@@ -85,25 +107,19 @@ export function AskCue() {
       }catch{report('Could not scan Gmail. Check your connection in Settings.')}
       return
     }
-    if(/^enable hourly gmail scanning$/i.test(text) && !settings.demoProfile){
-      propose({command:'Enable hourly Gmail scanning',before:s});return
+    if(/^(enable|disable) hourly gmail scanning$/i.test(text) && !settings.demoProfile){
+      propose({command:text.toLowerCase(),before:s});return
     }
-    const edit=proposedCueEdit(text,s)
+    const targets=services.filter(item=>proposedCueEdit(text,item))
+    if(targets.length>1 && !/^remind me /i.test(text)){report("Multiple subscriptions match. Open the one you want to edit.");return}
+    const target=targets.length===1?targets[0]:s
+    const edit=proposedCueEdit(text,target)
     if(edit){
       if(settings.demoProfile){report('Sign in to change a saved subscription.');return}
-      propose({command:text,before:s})
+      propose({command:text,before:target})
       return
     }
-    let query=text
-    if(via==='voice' && !settings.demoProfile){
-      try{
-        const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
-        if(!error){
-          const commands:Record<string,string>={upcoming:'upcoming payments',trial:'show expiring free trials'}
-          query=commands[data?.intent]??text
-        }
-      }catch{query=text}
-    }
+    const query=text
     nudge()
     setMode('thinking')
     timers.current.push(
@@ -230,31 +246,40 @@ export function AskCue() {
 
       {/* Composer: thumb reach */}
       <div className="shrink-0 border-t border-line bg-surface px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 lg:px-5">
-        {proposal && <div className="rounded-lg border border-line p-3"><p>{s.name} · {proposal.command}</p>
+        {creation && <div className="rounded-lg border border-line p-3"><p>Add {creation.name} · paid recurring · {creation.currency} {creation.amount} {creation.frequency} · next charge {creation.nextCharge?.date}</p>
+          <Button onClick={()=>setCreation(null)}>Cancel</Button><button ref={confirmButton} className="px-3 py-2 text-primary" onClick={async()=>{
+            if(saving.current || settings.demoProfile)return
+            saving.current=true;setCreation(null)
+            try{report(await upsertService(creation)?'Subscription saved.':'Could not confirm the new subscription.')}
+            finally{saving.current=false}
+          }}>Confirm subscription</button></div>}
+        {proposal && <div className="rounded-lg border border-line p-3"><p>{proposal.before?.name} · {proposal.command}</p>
           <Button onClick={()=>propose(null)}>Cancel</Button>
-          <Button onClick={async()=>{
+          <button ref={confirmButton} className="px-3 py-2 text-primary" onClick={async()=>{
             if(saving.current)return
-            if(proposal.command==='Enable hourly Gmail scanning'){
+            if(/^(enable|disable) hourly gmail scanning$/.test(proposal.command)){
+              const enabled=proposal.command.startsWith('enable')
               propose(null)
               if(settings.demoProfile)return
               saving.current=true
               try{
-                const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'background',enabled:true}})
-                report(!error && data?.enabled===true?'Hourly Gmail scanning enabled.':'Could not confirm hourly scanning.')
+                const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'background',enabled}})
+                report(!error && data?.enabled===enabled?'Hourly Gmail scanning '+(enabled?'enabled.':'disabled.'):'Could not confirm hourly scanning.')
               }catch{report('Could not confirm hourly scanning.')}
               finally{saving.current=false}
               return
             }
-            const edit=proposedCueEdit(proposal.command,s)
+            const target=services.find(item=>item.id===proposal.before?.id)
+            const edit=target && proposedCueEdit(proposal.command,target)
             propose(null)
-            if(!edit || s!==proposal.before || settings.demoProfile){report('Subscription changed. Review it again.');return}
+            if(!edit || !target || target!==proposal.before || settings.demoProfile){report('Subscription changed. Review it again.');return}
             saving.current=true
-            try{const updated={...s,...edit};updated.history=[...diffHistory(s,updated),...s.history];report(await upsertService(updated)?'Change saved.':'Could not save the change.')}
+            try{const updated={...target,...edit};if(Object.entries(edit).every(([k,v])=>JSON.stringify(target[k as keyof Service])===JSON.stringify(v))){report("Already saved.");return}updated.history=[...diffHistory(target,updated),...target.history];report(await upsertService(updated)?'Change saved.':'Could not save the change.')}
             catch{report('Could not confirm the change.')}
             finally{saving.current=false}
-          }}>Confirm change</Button></div>}
+          }}>Confirm change</button></div>}
         {feedback && <p role="status">{feedback}</p>}
-        <VoiceInput answer={thread[thread.length-1]?.a.text} onTranscript={text=>{transcript.current=text;setDraft(text)}} />
+        <VoiceInput answer={feedback || thread[thread.length-1]?.a.text} onTranscript={text=>{transcript.current=text;setDraft(text)}} />
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {

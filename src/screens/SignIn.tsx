@@ -17,6 +17,8 @@ export function SignIn() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState<{ email?: string; password?: string; confirm?: string; form?: string }>({form: authError})
+  const [retryAt,setRetryAt]=useState(0)
+  const [emailNote,setEmailNote]=useState('')
   const [busy, setBusy] = useState(false)
   const errRef = useRef<HTMLDivElement>(null)
 
@@ -58,6 +60,7 @@ export function SignIn() {
           ? await auth.signUp({ email: address, password, options: { emailRedirectTo: redirectTo } })
           : await auth.resetPasswordForEmail(address, { redirectTo })
         if (error) throw error
+        setRetryAt(Date.now()+60000)
         setVerification(mode === 'create')
         switchTo('sent')
       }
@@ -75,6 +78,21 @@ export function SignIn() {
     }
   }
 
+  async function resendEmail(){
+    if(busy)return
+    if(Date.now()<retryAt){setErrors({form:'Please wait one minute between email requests.'});return}
+    setBusy(true);setErrors({});setEmailNote('')
+    try{
+      const auth=getSupabase().auth
+      const {error}=verification
+        ?await auth.resend({type:'signup',email:email.trim(),options:{emailRedirectTo:location.origin+'/'}})
+        :await auth.resetPasswordForEmail(email.trim(),{redirectTo:location.origin+'/'})
+      if(error)throw error
+      setRetryAt(Date.now()+60000)
+      setEmailNote('Request accepted. Check your inbox and spam folder. Delivery may take a few minutes.')
+    }catch(error){setErrors({form:error instanceof Error?error.message:'Email request failed. Try again.'})}
+    finally{setBusy(false)}
+  }
   const title = { recovery: 'Choose a new password', signin: 'Sign in', create: 'Create your account', reset: 'Reset your password', sent: 'Check your email' }[mode]
 
   return (
@@ -96,6 +114,10 @@ export function SignIn() {
               <Notice tone="success" title={verification ? "Verify your email" : "Password recovery"}>
                 {verification ? `Check ${email.trim()} for a confirmation link before signing in.` : `If an account exists for ${email.trim()}, check your inbox for a reset link.`}
               </Notice>
+              {errors.form && <Notice tone="error" title={errors.form}/>}
+              {emailNote && <p>{emailNote}</p>}
+              <Button block disabled={busy} onClick={()=>void resendEmail()}>{busy?'Requesting…':verification?'Resend verification email':'Resend reset email'}</Button>
+              <p className="text-support text-muted">A successful request does not confirm delivery. If you already registered, use sign in or password recovery.</p>
               <Button block onClick={() => switchTo('signin')}>
                 Back to sign in
               </Button>

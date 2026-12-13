@@ -45,11 +45,24 @@ try {
   $stage='node'
   if($Mode -eq 'ReplaceToken'){
     $stage='Validate replacement token'
-    $replacement=Read-Host 'RenewCue - replacement Meta test token only (masked)' -AsSecureString
-    if(!$replacement.Length){return}
-    $values[0]=[Net.NetworkCredential]::new('', $replacement).Password
     $proof=Get-Content -LiteralPath "$env:LOCALAPPDATA\RenewCue-Meta-Test.evidence.json" -Raw | ConvertFrom-Json
     if($values[2] -notmatch '^\d{5,25}$' -or $proof.sender -ne $values[1] -or $proof.waba -ne $values[2] -or $proof.recipient -ne $values[3]){throw 'Evidence mismatch'}
+    Add-Type -AssemblyName System.Windows.Forms
+    $form=New-Object Windows.Forms.Form -Property @{Text='RenewCue - replace Meta test token';Width=520;Height=230;StartPosition='CenterScreen';TopMost=$true;MaximizeBox=$false}
+    $label=New-Object Windows.Forms.Label -Property @{Left=15;Top=14;Width=478;Height=36;Text='Paste the replacement test access token. Only the sender will be checked. No WhatsApp message will be sent.'}
+    $box=New-Object Windows.Forms.TextBox -Property @{Left=15;Top=55;Width=470;UseSystemPasswordChar=$true}
+    $ending=$values[3].Substring($values[3].Length-4)
+    $confirm=New-Object Windows.Forms.CheckBox -Property @{Left=15;Top=83;Width=470;Height=50;Text="Optional: I just checked the Meta dashboard. Sender ID $($values[1]) is a test number and the verified recipient ends in $ending."}
+    $save=New-Object Windows.Forms.Button -Property @{Left=315;Top=143;Width=170;Text='Validate and save';DialogResult='OK'}
+    $form.Controls.AddRange(@($label,$box,$confirm,$save))
+    $form.AcceptButton=$save
+    $form.Add_Shown({$form.Activate();$box.Focus()})
+    try {
+      if($form.ShowDialog() -ne 'OK' -or !$box.Text.Trim()){return}
+      $replacement=ConvertTo-SecureString $box.Text.Trim() -AsPlainText -Force
+      $confirmed=$confirm.Checked
+    } finally { $box.Clear(); $form.Dispose() }
+    $values[0]=[Net.NetworkCredential]::new('', $replacement).Password
     $result=Invoke-RestMethod -Uri ('https://graph.facebook.com/v24.0/'+$values[2]+'/phone_numbers?fields=id') -Headers @{Authorization='Bearer '+$values[0]} -TimeoutSec 12 -MaximumRedirection 0
     if($values[1] -notin $result.data.id){throw 'Sender mismatch'}
     $encrypted[0]=ConvertFrom-SecureString $replacement
@@ -57,6 +70,11 @@ try {
     [IO.File]::WriteAllLines($temp,[string[]]$encrypted)
     [IO.File]::Replace($temp,$file,$temp+'.previous')
     [IO.File]::Delete($temp+'.previous')
+    if($confirmed){
+      $proof.verifiedAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+      $proof | ConvertTo-Json -Compress | Set-Content -LiteralPath "$env:LOCALAPPDATA\RenewCue-Meta-Test.evidence.json" -Encoding Ascii
+    }
+    [void][Windows.Forms.MessageBox]::Show('Sender validated. Test token saved. No messages sent.','RenewCue')
     Write-Host 'Sender validated. Only the token was replaced. No messages sent.'
     return
   }
@@ -71,6 +89,9 @@ try {
   $stage='node'
   Invoke-LocalMeta $Mode
 }catch{
+  if($Mode -eq 'ReplaceToken' -and ('Windows.Forms.MessageBox' -as [type])){
+    [void][Windows.Forms.MessageBox]::Show("Stopped at $stage. No messages sent.",'RenewCue')
+  }
   $cmd=$_.InvocationInfo.MyCommand.Name
   if($cmd -notin 'Read-Host','ConvertFrom-SecureString','ConvertTo-SecureString','Import-Module','ConvertTo-Json','Join-Path','Invoke-LocalMeta','node.exe'){$cmd=$stage}
   Write-Host ('Stopped: {0}; command={1}; line={2}; stage={3}' -f $_.Exception.GetType().FullName,$cmd,$_.InvocationInfo.ScriptLineNumber,$stage)

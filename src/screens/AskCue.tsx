@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { fmtShortVal } from '../lib/dates'
-import { fmtMoney } from '../lib/reminders'
 import { SUGGESTIONS, cueAnswer, type CueReply } from '../lib/cue'
 import { prepareCueAction, executeCueAction } from '../lib/cueTransaction'
 import { getSupabase } from '../lib/supabase'
@@ -12,9 +10,8 @@ import type { Service } from '../lib/types'
 import { normalizeCueCommand } from '../lib/cueNormalize'
 import { proposedCueEdit } from '../lib/cueEdit'
 import { VoiceInput } from '../components/VoiceInput'
-import { CueMark } from '../components/brand'
-import { Button, IconButton, cx } from '../components/ui'
-import { IconArrowLeft, IconSend, IconX } from '../components/icons'
+import { Button, IconButton } from '../components/ui'
+import { IconSend, IconX } from '../components/icons'
 
 type Turn = { q: string; a: CueReply; via: 'tap' | 'type' | 'voice' }
 type Mode = 'ready' | 'listening' | 'thinking' | 'answered'
@@ -26,7 +23,6 @@ export function AskCue() {
   const s = services.find((x) => x.id === cue)
   const [thread, setThread] = useState<Turn[]>([])
   const [mode, setMode] = useState<Mode>(thread.length ? 'answered' : 'ready')
-  const [turns, setTurns] = useState<[number, number, number]>([0, 0, 0])
   const [proposal, propose] = useState<{command:string;before:typeof s}|null>(null)
   const [adding,setAdding]=useState('')
   const billing=useRef<BillingDraft>({})
@@ -64,14 +60,6 @@ export function AskCue() {
     closeCue()
     ;(opener.current as HTMLElement | null)?.focus?.()
   }
-
-  const nudge = () =>
-    setTurns((t) => {
-      const i = thread.length % 3
-      const n = [...t] as [number, number, number]
-      n[i] += 90
-      return n
-    })
 
   const ask = async (q: string, via: Turn['via']) => {
     let text = normalizeCueCommand(q)
@@ -143,7 +131,6 @@ export function AskCue() {
       return
     }
     const query=text
-    nudge()
     setMode('thinking')
     timers.current.push(
       window.setTimeout(
@@ -157,66 +144,30 @@ export function AskCue() {
     )
   }
 
-  const status = { ready: 'Ready', listening: 'Listening…', thinking: 'Thinking…', answered: 'Answered' }[mode]
-  const compact = thread.length > 0 || mode === 'thinking'
-  const facts = [
-    s?.cutoff ? `Cancel by ${fmtShortVal(s.cutoff)}` : 'Cutoff unknown',
-    s?.nextCharge ? `${s.amount != null ? fmtMoney(s.amount, s.currency) : 'Charge'} on ${fmtShortVal(s.nextCharge)}` : null,
-  ].filter(Boolean)
-
   return (
     <section
       aria-label={`Ask Cue about ${s?.name ?? 'your subscriptions'}`}
-      className="fixed inset-0 z-40 flex flex-col bg-canvas lg:left-auto lg:w-[440px] lg:border-l lg:border-line lg:shadow-[-24px_0_48px_-32px_rgb(41_16_68/0.25)]"
+      className="fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden bg-[#F5F2FF] font-[Arial] lg:left-auto lg:w-[480px] lg:border-l lg:border-line lg:shadow-xl"
     >
-      {/* Header: “‹ Study Desk” on mobile, title + close on desktop */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-2 lg:h-16 lg:px-4">
-        <button
-          type="button"
-          onClick={close}
-          className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-[16px] font-medium text-ink hover:bg-lavender/60 lg:hidden"
-        >
-          <IconArrowLeft size={20} className="shrink-0" />
-          <span className="truncate">{s?.name ?? 'your subscriptions'}</span>
-        </button>
-        <div className="hidden items-center gap-2 lg:flex">
-          <CueMark size={28} label="" />
-          <span className="font-serif text-[22px]">Ask Cue</span>
-        </div>
-        <span className="mr-2 inline-flex items-center gap-1.5 text-caption font-semibold text-muted lg:mr-0 lg:ml-auto" role="status" aria-live="polite">
-          <span className={cx('size-2 rounded-full', mode === 'listening' ? 'bg-pink' : mode === 'thinking' ? 'bg-lilac' : mode === 'answered' ? 'bg-success' : 'bg-line-strong')} aria-hidden />
-          {status}
-        </span>
-        <IconButton label="Close Ask Cue" onClick={close} className="hidden lg:inline-flex">
-          <IconX />
-        </IconButton>
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-100 bg-white px-5 py-4">
+        <div className="min-w-0"><h2 ref={headRef} tabIndex={-1} style={{fontFamily:"Poppins, sans-serif",fontWeight:700,color:"#24212D"}} className="text-xl outline-none">CueVoice</h2>
+          <p className="mt-1 text-sm text-muted">Your subscription assistant, in your words.</p></div>
+        <IconButton label="Close CueVoice" onClick={close}><IconX /></IconButton>
       </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* Mark: generous when empty, shrinks above replies */}
-        <div className={cx('cue-halo flex flex-col items-center px-4 text-center transition-[padding] duration-300 motion-reduce:transition-none', compact ? 'py-5' : 'py-12')}>
-          <CueMark size={compact ? 56 : 148} turns={turns} listening={mode === 'listening'} />
-          <h2 ref={headRef} tabIndex={-1} className={cx('font-serif outline-none transition-[font-size] duration-300 motion-reduce:transition-none', compact ? 'mt-2 text-[24px] leading-7' : 'mt-6 text-[34px] leading-[38px]')}>
-            Ask about <em className="not-italic">this renewal.</em>
-          </h2>
-          <p className="mt-3 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-full border border-lavender bg-lavender px-3 py-1.5 text-support tabular-nums text-ink">
-            <span className="font-semibold">{s?.name ?? 'your subscriptions'}</span>
-            {facts.map((f) => (
-              <span key={f} className="text-muted">
-                · {f}
-              </span>
-            ))}
-          </p>
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="px-5 pt-5">
+          <VoiceInput answer={feedback || thread[thread.length-1]?.a.text} onTranscript={text=>{transcript.current=text;setDraft(text)}} />
+          <p className="mt-2 text-center text-xs text-muted">{s?.name ?? 'Your subscriptions'} · Review and confirm changes before saving.</p>
+          {draft && draft===transcript.current && <p className="mt-4 ml-auto max-w-[90%] break-words rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-sm text-white">{draft}</p>}
         </div>
-
         <div className="space-y-5 px-4 py-5 lg:px-5">
           {thread.map((t, i) => (
             <div key={i} className="wt-reveal space-y-2">
-              <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2 text-[15px] text-white">
+              <p className="ml-auto w-fit max-w-[85%] break-words rounded-2xl rounded-br-md bg-primary px-4 py-2 text-[15px] text-white">
                 {t.q}
-                {t.via === 'voice' && <span className="ml-2 text-caption text-white/80">(voice demo)</span>}
+                {t.via === 'voice' && <span className="ml-2 text-caption text-white/80">(voice)</span>}
               </p>
-              <div className="rounded-[20px] border border-line bg-surface p-4">
+              <div className="mr-5 break-words rounded-2xl rounded-bl-sm border border-purple-100 bg-white p-4">
                 <p className="text-[16px] leading-6 tabular-nums">{t.a.text}</p>
                 {(t.a.details || t.a.source) && (
                   <div className="mt-3 space-y-0.5 border-t border-line pt-3 text-support tabular-nums">
@@ -250,7 +201,7 @@ export function AskCue() {
           <div>
             <p className="mb-2 text-caption font-semibold uppercase tracking-[0.08em] text-muted">{thread.length ? 'Ask another' : 'Try asking'}</p>
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((q) => (
+              {["Add my Netflix subscription", ...SUGGESTIONS.slice(0,2)].map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -307,8 +258,7 @@ export function AskCue() {
             catch{report('Could not confirm the change.')}
             finally{saving.current=false}
           }}>Confirm change</button></div>}
-        {feedback && <p role="status">{feedback}</p>}
-        <VoiceInput answer={feedback || thread[thread.length-1]?.a.text} onTranscript={text=>{transcript.current=text;setDraft(text)}} />
+        {feedback && <p role="status" className="mb-3 rounded-xl bg-[#F5F2FF] p-3 text-sm leading-relaxed break-words">{feedback}</p>}
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {

@@ -105,13 +105,21 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       timer.current=window.setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},25000)
     }catch{rec.current?.stream.getTracks().forEach(t=>t.stop());if(active.current)status('Microphone unavailable. Sign in or type your question.')}
   }
-  return <div className="mb-2 space-y-1 text-sm">
-    <label>Speech language <select value={language} onChange={e=>select(e.target.value)}>
+  return <div className="space-y-4 text-sm">
+    <label className="flex items-center justify-center gap-2 text-muted">Language <select className="max-w-full rounded-lg border border-purple-100 bg-white px-3 py-2 text-ink" value={language} onChange={e=>select(e.target.value)}>
       <option value="indic-auto">Auto · Hinglish</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label>
-    <p>Record up to 25 seconds. Gnani AI processes your audio.</p>
-    <button type="button" aria-label={state==='Listening…'?'Stop recording':'Start microphone'} className="mx-auto flex size-20 items-center justify-center rounded-full bg-primary text-white shadow-sm" disabled={['Processing…','Requesting microphone…','Preparing speech…'].includes(state)}
+    <div className="relative mx-auto flex size-48 items-center justify-center">
+      <span aria-hidden className={`absolute size-44 rounded-full bg-[#EEE5FF] ${state==='Listening…'?'motion-safe:animate-pulse':''}`} />
+      <span aria-hidden className={`absolute size-36 rounded-full bg-[#E2D3FC] ${state==='Listening…'?'motion-safe:animate-ping':''}`} style={{animationDuration:'2s'}} />
+      <span aria-hidden className="absolute size-28 rounded-full bg-[#D3BEFA]" />
+    <button type="button" aria-label={state==='Listening…'?'Stop recording':'Start microphone'} className="relative flex size-24 items-center justify-center rounded-full bg-primary text-white shadow-sm outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60" disabled={['Processing…','Requesting microphone…','Preparing speech…'].includes(state)}
       onClick={()=>rec.current?.state==='recording'?rec.current.stop():void start()}>{state==='Listening…'?<span className="flex items-center gap-1" aria-hidden>{[12,24,36,24,12].map((h,i)=><span key={i} className="w-1 rounded bg-white motion-safe:animate-pulse" style={{height:h,animationDelay:i*100+'ms'}}/>)}</span>:<IconMic size={30}/>}</button>
-    {answer && <button type="button" className="ml-2 text-primary" onClick={()=>state==='Speaking…'?(stopPlayback(),status('Ready')):void speak()}>{state==='Speaking…'?'Mute':'Read answer with Gnani'}</button>}
-    <span className="ml-2" role="status">{state}</span>
+    </div>
+    <div className="text-center">
+      <p className="mx-auto max-w-sm break-words rounded-xl bg-white/80 px-3 py-2 text-sm text-[#625B70]" role="status" aria-live="polite">{state==='Ready'?'Tap the microphone to begin':state}</p>
+      <p className="mt-2 text-xs text-muted">English · हिन्दी · Hinglish · Up to 25 seconds</p>
+      {state==='Listening…' && <button type="button" className="mt-2 rounded-lg border border-purple-200 px-3 py-2 text-primary" onClick={()=>{if(rec.current?.state==='recording')rec.current.stop()}}>Stop recording</button>}
+      {answer && <button type="button" className="mt-2 rounded-lg px-3 py-2 text-primary hover:bg-purple-100" onClick={()=>['Speaking…','Preparing speech…'].includes(state)?(stopPlayback(),status('Ready')):void speak()}>{['Speaking…','Preparing speech…'].includes(state)?'Stop audio':'Replay response'}</button>}
+    </div>
   </div>
 }

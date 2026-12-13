@@ -23,7 +23,14 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     status('Preparing speech…')
     try{
       const target=language==='indic-auto'?spokenLanguage:language
-      const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:localizeCue(answer,target).slice(0,600),language:target}})
+      let spoken=localizeCue(answer,target).slice(0,600)
+      if(target==='hi-IN'){
+        const translation=await getSupabase().functions.invoke('cuevoice',{body:{action:'translate',text:answer.slice(0,600),language:target}})
+        if(translation.error || typeof translation.data?.text!=='string')throw Error('Translation unavailable')
+        spoken=translation.data.text
+      }
+      if(!active.current || request!==playbackRequest.current)return
+      const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:spoken,language:target}})
       if(!active.current || request!==playbackRequest.current)return
       if(error || !(data instanceof Blob))throw Error()
       audioUrl.current=URL.createObjectURL(data)

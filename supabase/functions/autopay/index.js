@@ -1,3 +1,4 @@
+import { approvedKapsoTemplates, sendKapsoTemplate } from '../_shared/kapso.mjs'
 import { sendTemplate } from '../_shared/whatsapp.mjs'
 const env = key => Deno.env.get(key)
 async function rpc(name, args = {}) {
@@ -16,26 +17,33 @@ Deno.serve(async request => {
   if (request.method !== 'POST' || !secret || secret.length < 32 ||
       request.headers.get('x-worker-token') !== secret) return status(403)
   if (env('WHATSAPP_ENABLED') !== 'true') return status(204)
+  const kapso=env('WHATSAPP_PROVIDER')==='kapso'
+  if(kapso && (env('KAPSO_BILLING_VERIFIED')!=='true'||env('KAPSO_CONTROLLED_TEST')!=='true'||!/^\+[1-9]\d{7,14}$/.test(env('KAPSO_TEST_RECIPIENT')??'')))return status(503)
   const version = env('GRAPH_VERSION'), sender = env('META_PHONE_NUMBER_ID')
   const access = env('META_ACCESS_TOKEN')
-  if (!access || !/^v\d+\.\d+$/.test(version) || !/^\d+$/.test(sender)) return status(503)
+  if (!kapso && (!access || !/^v\d+\.\d+$/.test(version) || !/^\d+$/.test(sender))) return status(503)
   try {
-    const templates = JSON.parse(env('META_TEMPLATES'))
+    const templates = kapso ? await approvedKapsoTemplates(env('KAPSO_API_KEY'),env('KAPSO_PRODUCTION_WABA_ID')) : JSON.parse(env('META_TEMPLATES'))
     for (const reason of ['renewal','cutoff','trial']) {
       for (const lang of ['english','hinglish']) {
         const entry = templates[reason + '_' + lang]
         if (!entry?.name || !entry.code) return status(503)
       }
     }
-    for (let i=0; i<2; i++) {
+    for (let i=0; i<(kapso?1:2); i++) {
       const job = await rpc('claim_autopay')
       if (!job) break
+      if(kapso && job.phone!==env('KAPSO_TEST_RECIPIENT')){
+        await rpc('finish_autopay',{token:job.lease,message_id:null,failure:'recipient_not_allowlisted',retryable:false})
+        continue
+      }
       const {name,code} = templates[job.reason + '_' + job.lang]
       const when = [job.day,job.at_time,job.tz].filter(Boolean).join(' ')
       const parameters = [job.name,when].map(text => ({type:'text',text:text.replace(/\s+/g,' ').trim()}))
       const result = {token:job.lease,message_id:null,failure:'ambiguous',retryable:false}
       try {
-        const response = await sendTemplate({version,sender,access},job.phone.slice(1),{
+        const deliver=kapso?(to,template)=>sendKapsoTemplate(env('KAPSO_API_KEY'),env('KAPSO_PRODUCTION_PHONE_NUMBER_ID'),to,template):(to,template)=>sendTemplate({version,sender,access},to,template)
+        const response = await deliver(job.phone.slice(1),{
           name,language:{code},components:[{type:'body',parameters}]
         })
         const data = await response.json()

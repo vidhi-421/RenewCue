@@ -2,8 +2,9 @@ import {verifyMetaSignature} from '../_shared/meta-signature.mjs'
 const env=k=>Deno.env.get(k)
 Deno.serve(async request=>{
  const url=new URL(request.url)
+ const kapso=env('WHATSAPP_PROVIDER')==='kapso'
  if(request.method==='GET'){
-  const token=env('META_VERIFY_TOKEN')
+  const token=env(kapso?'KAPSO_VERIFY_TOKEN':'META_VERIFY_TOKEN')
   return token && url.searchParams.get('hub.mode')==='subscribe' && url.searchParams.get('hub.verify_token')===token
    ? new Response(url.searchParams.get('hub.challenge')) : new Response(null,{status:403})
  }
@@ -11,13 +12,15 @@ Deno.serve(async request=>{
  try{
   const bytes=await request.arrayBuffer()
   if(bytes.byteLength>1048576) return new Response(null,{status:413})
-  if(!await verifyMetaSignature(env('META_APP_SECRET'),request.headers.get('x-hub-signature-256'),bytes))
+  const signature=kapso?request.headers.get('x-webhook-signature'):request.headers.get('x-hub-signature-256')
+  if(kapso && !/^[a-f0-9]{64}$/.test(signature??''))return new Response(null,{status:403})
+  if(!await verifyMetaSignature(env(kapso?'KAPSO_WEBHOOK_SECRET':'META_APP_SECRET'),kapso?'sha256='+signature:signature,bytes))
    return new Response(null,{status:403})
   const payload=JSON.parse(new TextDecoder().decode(bytes))
   if(payload.object!=='whatsapp_business_account') return new Response(null,{status:400})
   for(const entry of payload.entry??[]) for(const change of entry.changes??[]){
    const value=change.value
-   if(entry.id!==env('META_WABA_ID') || value?.metadata?.phone_number_id!==env('META_PHONE_NUMBER_ID')) continue
+   if(entry.id!==env(kapso?'KAPSO_PRODUCTION_WABA_ID':'META_WABA_ID') || value?.metadata?.phone_number_id!==env(kapso?'KAPSO_PRODUCTION_PHONE_NUMBER_ID':'META_PHONE_NUMBER_ID')) continue
    for(const s of value.statuses??[]){
     if(!['sent','delivered','read','failed'].includes(s.status)) continue
     if(typeof s.id!=='string'||!/^\d+$/.test(s.timestamp)) return new Response(null,{status:400})

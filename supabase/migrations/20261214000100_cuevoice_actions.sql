@@ -20,6 +20,9 @@ begin
     p_payload->>'action' not in ('price','cycle','renewal','reminder','gmail','create') then
    raise exception 'Invalid action';
  end if;
+ if p_payload->>'action'='reminder' and (jsonb_typeof(p_payload->'value') is distinct from 'number' or p_payload->>'value' not in ('1','3','7')) then raise exception 'Invalid reminder';end if;
+ if p_payload->>'action' in ('cycle','renewal') and jsonb_typeof(p_payload->'value') is distinct from 'string' then raise exception 'Invalid value';end if;
+ if p_payload->>'action'='create' and (jsonb_typeof(p_payload->'value'->'amount') is distinct from 'number' or coalesce(p_payload->'value'->>'frequency','') not in ('weekly','monthly','quarterly','yearly')) then raise exception 'Invalid creation';end if;
  if p_payload->>'action' not in ('gmail','create') and not exists(select 1 from public.subscriptions where id=(p_payload->>'id')::uuid and user_id=auth.uid()) then
    raise exception 'Subscription unavailable';
  end if;

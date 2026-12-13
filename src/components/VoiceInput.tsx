@@ -8,8 +8,10 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
   const rec = useRef<MediaRecorder|null>(null)
   const playback=useRef<HTMLAudioElement|null>(null)
   const audioUrl=useRef('')
+  const playbackRequest=useRef(0)
   const [spokenLanguage,setSpokenLanguage]=useState('en-IN')
   function stopPlayback(){
+    playbackRequest.current++
     playback.current?.pause()
     if(audioUrl.current)URL.revokeObjectURL(audioUrl.current)
     audioUrl.current=''
@@ -17,15 +19,17 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
   async function speak(){
     if(!answer)return
     stopPlayback()
+    const request=playbackRequest.current
     status('Preparing speech…')
     try{
       const target=language==='indic-auto'?spokenLanguage:language
       const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:localizeCue(answer,target).slice(0,600),language:target}})
-      if(!active.current)return
+      if(!active.current || request!==playbackRequest.current)return
       if(error || !(data instanceof Blob))throw Error()
       audioUrl.current=URL.createObjectURL(data)
       const player=new Audio(audioUrl.current)
       playback.current=player
+      player.onerror=()=>{stopPlayback();status('Audio playback failed. Read the answer above.')}
       player.onended=()=>{stopPlayback();status('Ready')}
       await player.play()
       status('Speaking…')
@@ -43,6 +47,7 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     }
   },[])
   async function start(){
+    stopPlayback()
     status('Requesting microphone…')
     try{
       const {data}=await getSupabase().auth.getSession()
@@ -61,10 +66,12 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
         status('Processing…')
         try{
           const form=new FormData()
-          form.set('audio_file',new Blob(parts,{type:'audio/webm'}),'command.webm')
+          const recording=new Blob(parts,{type:'audio/webm'})
+          if(recording.size<100 || recording.size>1500000)throw Error('Invalid recording size')
+          form.set('audio_file',recording,'command.webm')
           form.set('language_code',language)
           const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:form})
-          if(error || !data?.text)throw Error()
+          if(error || typeof data?.text!=='string' || !data.text.trim())throw Error()
           if(active.current){setSpokenLanguage(data.language==="hi-IN"?"hi-IN":"en-IN");onTranscript(data.text);status('Review your transcript and send.')}
         }catch{if(active.current)status('Transcription unavailable. Type your question.')}
       }
@@ -77,7 +84,7 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     <label>Speech language <select value={language} onChange={e=>select(e.target.value)}>
       <option value="indic-auto">Auto · Hinglish</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label>
     <p>Record up to 25 seconds. Gnani AI processes your audio.</p>
-    <button type="button" className="rounded-lg bg-primary px-3 py-2 text-white" disabled={['Processing…','Requesting microphone…'].includes(state)}
+    <button type="button" className="rounded-lg bg-primary px-3 py-2 text-white" disabled={['Processing…','Requesting microphone…','Preparing speech…'].includes(state)}
       onClick={()=>rec.current?.state==='recording'?rec.current.stop():void start()}>{state==='Listening…'?'Stop recording':'Record question'}</button>
     {answer && <button type="button" className="ml-2 text-primary" onClick={()=>state==='Speaking…'?(stopPlayback(),status('Ready')):void speak()}>{state==='Speaking…'?'Mute':'Read answer with Gnani'}</button>}
     <span className="ml-2" role="status">{state}</span>

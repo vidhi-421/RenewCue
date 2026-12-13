@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { recordingWav } from '../lib/recordingWav'
+import { IconMic } from './icons'
 import { localizeCue } from '../lib/cueLanguage'
 import { getSupabase } from '../lib/supabase'
 
+async function voiceFailure(error:unknown){
+  try{
+    const response=(error as {context?:Response})?.context
+    const data=response instanceof Response?await response.clone().json():null
+    const messages:Record<string,string>={billing_confirmation_required:'Voice requires confirmation that free credits are available and paid overage is disabled.',provider_credentials:'Gnani rejected its configured credential.',quota_or_rate_limit:'Voice quota or provider rate limit reached. Try later.',rate_limit:'Too many voice requests. Wait one minute.',unsupported_input:'Gnani rejected the audio format.',provider_not_configured:'Voice provider configuration is missing.'}
+    if(data?.error && messages[data.error])return messages[data.error]
+  }catch{}
+  return 'Voice request failed. Your text remains available.'
+}
 export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>void;answer?:string}) {
   const [language, select] = useState('indic-auto')
   const [state, status] = useState('Ready')
@@ -32,7 +43,8 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       if(!active.current || request!==playbackRequest.current)return
       const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:spoken,language:target}})
       if(!active.current || request!==playbackRequest.current)return
-      if(error || !(data instanceof Blob))throw Error()
+      if(error)throw error
+      if(!(data instanceof Blob))throw Error()
       audioUrl.current=URL.createObjectURL(data)
       const player=new Audio(audioUrl.current)
       playback.current=player
@@ -40,8 +52,10 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       player.onended=()=>{stopPlayback();status('Ready')}
       await player.play()
       status('Speaking…')
-    }catch{if(active.current)status('Speech unavailable. Read the answer above.')}
+    }catch(error){const message=await voiceFailure(error);if(active.current)status(message)}
   }
+  const lastSpoken=useRef('')
+  useEffect(()=>{if(answer && answer!==lastSpoken.current){lastSpoken.current=answer;void speak()}},[answer])
   const active = useRef(false)
   const timer = useRef<number>(0)
   useEffect(()=>{
@@ -59,10 +73,12 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     try{
       const {data}=await getSupabase().auth.getSession()
       if(!data.session)throw Error('Sign in to use the microphone.')
-      if(!window.MediaRecorder || !MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))throw Error('Recording unavailable in this browser. Type your question.')
+      if(!window.MediaRecorder)throw Error('Recording unavailable in this browser. Type your question.')
+      const mime=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(value=>MediaRecorder.isTypeSupported(value))
+      if(!mime)throw Error('Unsupported recording format')
       const stream=await navigator.mediaDevices.getUserMedia({audio:true})
       if(!active.current){stream.getTracks().forEach(t=>t.stop());return}
-      const recorder=new MediaRecorder(stream,{mimeType:'audio/webm;codecs=opus'})
+      const recorder=new MediaRecorder(stream,{mimeType:mime})
       rec.current=recorder
       const parts:Blob[]=[]
       recorder.ondataavailable=e=>parts.push(e.data)
@@ -73,14 +89,15 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
         status('Processing…')
         try{
           const form=new FormData()
-          const recording=new Blob(parts,{type:'audio/webm'})
+          const recording=await recordingWav(new Blob(parts,{type:recorder.mimeType}))
           if(recording.size<100 || recording.size>1500000)throw Error('Invalid recording size')
-          form.set('audio_file',recording,'command.webm')
+          form.set('audio_file',recording,'command.wav')
           form.set('language_code',language)
           const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:form})
-          if(error || typeof data?.text!=='string' || !data.text.trim())throw Error()
+          if(error)throw error
+          if(typeof data?.text!=='string' || !data.text.trim())throw Error('No speech detected')
           if(active.current){setSpokenLanguage(data.language==="hi-IN"?"hi-IN":"en-IN");onTranscript(data.text);status('Review your transcript and send.')}
-        }catch{if(active.current)status('Transcription unavailable. Type your question.')}
+        }catch(error){const message=await voiceFailure(error);if(active.current)status(message)}
       }
       recorder.start()
       status('Listening…')
@@ -91,8 +108,8 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     <label>Speech language <select value={language} onChange={e=>select(e.target.value)}>
       <option value="indic-auto">Auto · Hinglish</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label>
     <p>Record up to 25 seconds. Gnani AI processes your audio.</p>
-    <button type="button" className="rounded-lg bg-primary px-3 py-2 text-white" disabled={['Processing…','Requesting microphone…','Preparing speech…'].includes(state)}
-      onClick={()=>rec.current?.state==='recording'?rec.current.stop():void start()}>{state==='Listening…'?'Stop recording':'Record question'}</button>
+    <button type="button" aria-label={state==='Listening…'?'Stop recording':'Start microphone'} className="mx-auto flex size-20 items-center justify-center rounded-full bg-primary text-white shadow-sm" disabled={['Processing…','Requesting microphone…','Preparing speech…'].includes(state)}
+      onClick={()=>rec.current?.state==='recording'?rec.current.stop():void start()}>{state==='Listening…'?<span className="flex items-center gap-1" aria-hidden>{[12,24,36,24,12].map((h,i)=><span key={i} className="w-1 rounded bg-white motion-safe:animate-pulse" style={{height:h,animationDelay:i*100+'ms'}}/>)}</span>:<IconMic size={30}/>}</button>
     {answer && <button type="button" className="ml-2 text-primary" onClick={()=>state==='Speaking…'?(stopPlayback(),status('Ready')):void speak()}>{state==='Speaking…'?'Mute':'Read answer with Gnani'}</button>}
     <span className="ml-2" role="status">{state}</span>
   </div>

@@ -8,7 +8,7 @@ Deno.serve(async req => {
   const origin = req.headers.get('origin')
   const headers = {'Access-Control-Allow-Origin':origin || '', 'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Vary':'Origin','Cache-Control':'no-store'}
   const reply = (body,status=200) => Response.json(body,{status,headers})
-  if (!origin || ![env('APP_ORIGIN'),env('GMAIL_APP_ORIGIN')].includes(origin)) return reply({},403)
+  if (!origin || ![env('APP_ORIGIN'),env('GMAIL_APP_ORIGIN'),'http://127.0.0.1:8443'].includes(origin)) return reply({},403)
   if (req.method==='OPTIONS') return new Response(null,{headers})
   if (req.method!=='POST') return reply({},405)
   try {
@@ -35,15 +35,15 @@ Deno.serve(async req => {
     if(window.count>=10 || usage.size>=1000)return reply({error:'rate_limit'},429)
     window.count++;usage.set(identity.id,window)
     const key=env('GNANI_API_KEY')
-    if (!key || env('CUEVOICE_FREE_USAGE_VERIFIED')!=='true') return reply({error:'Voice processing is unavailable. Use text.'},503)
+    if (!key || env('CUEVOICE_FREE_USAGE_VERIFIED')!=='true') return reply({error:!key?'provider_not_configured':'billing_confirmation_required'},503)
     const providerHeaders={'X-API-Key-ID':key}
     let path,body,translationSource
     if (req.headers.get('content-type')?.includes('multipart/form-data')) {
       const form=await req.formData()
       const file=form.get('audio_file'), language=form.get('language_code')
-      if (!(file instanceof File) || !file.size || file.size>1500000 || !languages.includes(language)) return reply({},400)
+      if (!(file instanceof File) || !file.size || file.type!=='audio/wav' || file.size>1500000 || !languages.includes(language)) return reply({},400)
       const audio=new FormData()
-      audio.set('audio_file',file,'command.webm')
+      audio.set('audio_file',file,'command.wav')
       audio.set('language_code',language)
       audio.set('model','prisma-v3.0')
       path='/stt/v3';body=audio

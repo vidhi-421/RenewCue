@@ -43,7 +43,7 @@ function DeliveredReminders() {
 }
 
 export function Dashboard() {
-  const { services, settings, navigate, route, openSheet } = useStore();
+  const { openCue, services, settings, navigate, route, openSheet } = useStore();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("Renewal date");
   const reminders = route.name === "reminders",
@@ -153,6 +153,7 @@ export function Dashboard() {
           Add service
         </button>
       </div>
+      <button className="mb-4 rounded-lg border border-line bg-white px-4 py-3 font-heading text-primary" onClick={()=>openCue(services[0]?.id ?? "global")}>Talk to CueVoice · Microphone</button>
       {!calendar && !reminders && (
         <>
           <section className="grid grid-cols-2 gap-3 @min-[728px]:grid-cols-4">

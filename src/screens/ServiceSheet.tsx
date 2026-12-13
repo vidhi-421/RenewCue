@@ -60,7 +60,7 @@ const STUDY_DESK_EXAMPLE = (tz: string): Draft => ({
 })
 
 export function ServiceSheet() {
-  const { sheet, closeSheet, services } = useStore()
+  const { sheet, closeSheet, services, openCue } = useStore()
   const open = !!sheet
   const editing = sheet?.kind === 'edit' ? services.find((s) => s.id === sheet.id) : undefined
   const [tab, setTab] = useState<'manual' | 'import'>('manual')
@@ -76,6 +76,7 @@ export function ServiceSheet() {
       title={title}
       footer={
         <>
+      <button className="mb-3 text-primary" onClick={()=>{closeSheet();openCue(services[0]?.id ?? "global")}}>Use CueVoice microphone</button>
           <Button onClick={closeSheet}>Cancel</Button>
           {tab === 'manual' || editing ? (
             <Button variant="primary" type="submit" form="service-form">

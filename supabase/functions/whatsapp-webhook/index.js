@@ -21,7 +21,16 @@ Deno.serve(async request=>{
   for(const entry of payload.entry??[]) for(const change of entry.changes??[]){
    const value=change.value
    if(entry.id!==env(kapso?'KAPSO_PRODUCTION_WABA_ID':'META_WABA_ID') || value?.metadata?.phone_number_id!==env(kapso?'KAPSO_PRODUCTION_PHONE_NUMBER_ID':'META_PHONE_NUMBER_ID')) continue
+   for(const message of value.messages??[]){
+    if(message.type!=='text'||!/^\d{8,15}$/.test(message.from??'')||! /^(stop|unsubscribe|बंद)$/i.test(message.text?.body?.trim()??''))continue
+    const key=env('SUPABASE_SERVICE_ROLE_KEY')
+    const response=await fetch(env('SUPABASE_URL')+'/rest/v1/phone_verifications?phone_e164=eq.'+encodeURIComponent('+'+message.from),{
+      method:'PATCH',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({consented_at:null}),redirect:'error',signal:AbortSignal.timeout(4000)})
+    if(!response.ok)return new Response(null,{status:503})
+   }
    for(const s of value.statuses??[]){
+
     if(!['sent','delivered','read','failed'].includes(s.status)) continue
     if(typeof s.id!=='string'||!/^\d+$/.test(s.timestamp)) return new Response(null,{status:400})
     const key=env('SUPABASE_SERVICE_ROLE_KEY')

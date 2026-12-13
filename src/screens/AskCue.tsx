@@ -58,7 +58,7 @@ export function AskCue() {
 
   useEffect(() => { setThread([]); billing.current={};setAdding('');setCreation(null);propose(null); report(''); setDraft('') }, [cue])
 
-  if (!s) return null
+
 
   function close() {
     closeCue()
@@ -78,7 +78,7 @@ export function AskCue() {
     const {data:identity}=await getSupabase().auth.getUser()
     if(!identity.user || settings.demoProfile){report('Sign in to use CueVoice actions.');return}
     const owner=identity.user.id
-    if (!text || !s) return
+    if (!text) return
     if((creation || proposal) && /^(confirm|yes confirm|हाँ पुष्टि करें|पुष्टि करें|haan confirm)$/i.test(text)){confirmButton.current?.click();return}
     if(/^(cancel|रद्द करें)$/i.test(text)){setAdding('');setCreation(null);propose(null);report('');return}
     if(saving.current)return
@@ -133,7 +133,7 @@ export function AskCue() {
     const targets=services.filter(item=>proposedCueEdit(text,item))
     if(targets.length>1 && !/^remind me /i.test(text)){report("Multiple subscriptions match. Open the one you want to edit.");return}
     const target=targets.length===1?targets[0]:s
-    const edit=proposedCueEdit(text,target)
+    const edit=target && proposedCueEdit(text,target)
     if(edit){
       if(settings.demoProfile){report('Sign in to change a saved subscription.');return}
       const action='amount' in edit?'price':'frequency' in edit?'cycle':'nextCharge' in edit?'renewal':'reminder'
@@ -148,7 +148,7 @@ export function AskCue() {
     timers.current.push(
       window.setTimeout(
         () => {
-          setThread((t) => [...t, { q: text, a: portfolioAnswer(query,services,s,TODAY) ?? cueAnswer(s, query, settings), via }])
+          setThread((t) => [...t, { q: text, a: s ? (portfolioAnswer(query,services,s,TODAY) ?? cueAnswer(s, query, settings)) : {text:'Add a subscription by saying add my Netflix subscription.',grounded:true}, via }])
           setMode('answered')
           setTimeout(() => endRef.current?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'end' }), 40)
         },
@@ -160,13 +160,13 @@ export function AskCue() {
   const status = { ready: 'Ready', listening: 'Listening…', thinking: 'Thinking…', answered: 'Answered' }[mode]
   const compact = thread.length > 0 || mode === 'thinking'
   const facts = [
-    s.cutoff ? `Cancel by ${fmtShortVal(s.cutoff)}` : 'Cutoff unknown',
-    s.nextCharge ? `${s.amount != null ? fmtMoney(s.amount, s.currency) : 'Charge'} on ${fmtShortVal(s.nextCharge)}` : null,
+    s?.cutoff ? `Cancel by ${fmtShortVal(s.cutoff)}` : 'Cutoff unknown',
+    s?.nextCharge ? `${s.amount != null ? fmtMoney(s.amount, s.currency) : 'Charge'} on ${fmtShortVal(s.nextCharge)}` : null,
   ].filter(Boolean)
 
   return (
     <section
-      aria-label={`Ask Cue about ${s.name}`}
+      aria-label={`Ask Cue about ${s?.name ?? 'your subscriptions'}`}
       className="fixed inset-0 z-40 flex flex-col bg-canvas lg:left-auto lg:w-[440px] lg:border-l lg:border-line lg:shadow-[-24px_0_48px_-32px_rgb(41_16_68/0.25)]"
     >
       {/* Header: “‹ Study Desk” on mobile, title + close on desktop */}
@@ -177,7 +177,7 @@ export function AskCue() {
           className="inline-flex min-h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-[16px] font-medium text-ink hover:bg-lavender/60 lg:hidden"
         >
           <IconArrowLeft size={20} className="shrink-0" />
-          <span className="truncate">{s.name}</span>
+          <span className="truncate">{s?.name ?? 'your subscriptions'}</span>
         </button>
         <div className="hidden items-center gap-2 lg:flex">
           <CueMark size={28} label="" />
@@ -200,7 +200,7 @@ export function AskCue() {
             Ask about <em className="not-italic">this renewal.</em>
           </h2>
           <p className="mt-3 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 rounded-full border border-lavender bg-lavender px-3 py-1.5 text-support tabular-nums text-ink">
-            <span className="font-semibold">{s.name}</span>
+            <span className="font-semibold">{s?.name ?? 'your subscriptions'}</span>
             {facts.map((f) => (
               <span key={f} className="text-muted">
                 · {f}
@@ -232,7 +232,7 @@ export function AskCue() {
                     className="mt-3"
                     onClick={() => {
                       closeCue()
-                      navigate({ name: 'reminder', id: s.id })
+                      if(s)navigate({ name: 'reminder', id: s.id })
                     }}
                   >
                     {t.a.action === 'manage' ? 'Manage reminder' : 'Preview reminder'}
@@ -243,7 +243,7 @@ export function AskCue() {
           ))}
           {mode === 'thinking' && (
             <p className="wt-reveal text-support text-muted" aria-hidden>
-              Cue is checking {s.name}’s details…
+              Cue is checking {s?.name ?? 'your subscriptions'}’s details…
             </p>
           )}
 
@@ -319,13 +319,13 @@ export function AskCue() {
             }}
           >
             <label htmlFor="cue-input" className="sr-only">
-              Type a question about {s.name}
+              Type a question about {s?.name ?? 'your subscriptions'}
             </label>
             <input
               id="cue-input"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Ask about ${s.name}`}
+              placeholder={`Ask about ${s?.name ?? 'your subscriptions'}`}
               autoComplete="off"
               className="min-h-12 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3 text-[16px] placeholder:text-faint focus:border-primary focus:outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-0"
             />

@@ -107,13 +107,16 @@ export function AskCue() {
       if(matches.length!==1){report('Which saved subscription do you mean?');return}
       closeCue();navigate({name:'detail',id:matches[0].id});return
     }
-    if(/^scan my gmail$/i.test(text)){
+    if(/^(scan my gmail|continue gmail scan)$/i.test(text)){
       saving.current=true
       if(settings.demoProfile){saving.current=false;report('Sign in to scan Gmail.');return}
       try{
-        const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'scan'}})
+        const storageKey='cuevoice-gmail-page:'+owner
+        const page=text.toLowerCase()==='continue gmail scan'?localStorage.getItem(storageKey) || undefined:undefined
+        const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'scan',page}})
         if(error||!Array.isArray(data?.messages))throw Error()
-        report('Scanned one page. Open Gmail imports to review and confirm candidates.')
+        if(data.page)localStorage.setItem(storageKey,data.page);else localStorage.removeItem(storageKey)
+        report(data.page?'Scanned one page. Say continue Gmail scan for the next page. Review candidates in Gmail imports.':'Scan complete. Review candidates in Gmail imports.')
       }catch{report('Could not scan Gmail. Check your connection in Settings.')}
       finally{saving.current=false}
       return

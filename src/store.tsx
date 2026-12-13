@@ -100,7 +100,7 @@ function useStoreValue() {
   const closeCue = useCallback(() => setState((s) => ({ ...s, cue: null })), []);
 
   const writing = useRef(false);
-  const upsertService = useCallback(async (service: Service, remove = false) => {
+  const upsertService = useCallback(async (service: Service, remove = false, expected?: Service) => {
     const current = stateRef.current;
     const user = owner.current;
     const request = version.current;
@@ -111,7 +111,7 @@ function useStoreValue() {
       let saved = service;
       if (user) {
         if (remove) await removeSubscription(user, service.id);
-        else saved = await writeSubscription(user, service, existing);
+        else saved = await writeSubscription(user, service, existing, expected);
       }
       if (version.current !== request) return;
       setState(s => ({

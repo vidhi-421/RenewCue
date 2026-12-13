@@ -41,10 +41,17 @@ Deno.serve(async req => {
       }else return reply({},400)
     }
     const response=await fetch(base+path,{method:'POST',headers:providerHeaders,body,redirect:'error',signal:AbortSignal.timeout(20000)})
-    if(!response.ok)return reply({error:'Voice provider unavailable'},502)
+    if(!response.ok){
+      const code=response.status===429?'quota_or_rate_limit':response.status===401||response.status===403?'provider_credentials':response.status===400||response.status===422?'unsupported_input':'provider_unavailable'
+      return reply({error:code},response.status===429?429:502)
+    }
     if(path.endsWith('inference'))return new Response(response.body,{headers:{...headers,'Content-Type':'application/octet-stream'}})
     const data=await response.json()
     if(path==='/stt/v3')return reply({text:String(data.transcript??'').slice(0,600),language:data.detected_language_code})
-    return reply({command:canonicalCommand(JSON.parse(data.choices?.[0]?.message?.content??'null'))})
+    let action
+    try{action=JSON.parse(data.choices?.[0]?.message?.content??'null')}
+    catch{return reply({error:'unclear_command'},422)}
+    const command=canonicalCommand(action)
+    return command?reply({command}):reply({error:'unclear_command'},422)
   }catch{return reply({error:'Voice request failed'},502)}
 })

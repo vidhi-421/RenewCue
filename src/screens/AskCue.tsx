@@ -9,6 +9,7 @@ import { portfolioAnswer } from '../lib/cuePortfolio'
 import { TODAY } from '../lib/dates'
 import { billingDetails, newVoiceService } from '../lib/cueCreate'
 import type { Service } from '../lib/types'
+import { normalizeCueCommand } from '../lib/cueNormalize'
 import { proposedCueEdit } from '../lib/cueEdit'
 import { VoiceInput } from '../components/VoiceInput'
 import { CueMark } from '../components/brand'
@@ -31,6 +32,8 @@ export function AskCue() {
   const [creation,setCreation]=useState<Service|null>(null)
   const [feedback, report] = useState('')
   const saving=useRef(false)
+  const confirmationExpires=useRef(0)
+  const confirmationOwner=useRef('')
   const confirmButton=useRef<HTMLButtonElement>(null)
   const transcript = useRef('')
   const [draft, setDraft] = useState('')
@@ -69,13 +72,19 @@ export function AskCue() {
     })
 
   const ask = async (q: string, via: Turn['via']) => {
-    let text = q.trim()
+    let text = normalizeCueCommand(q)
+    const {data:identity}=await getSupabase().auth.getUser()
+    if(!identity.user || settings.demoProfile){report('Sign in to use CueVoice actions.');return}
+    const owner=identity.user.id
     if (!text || !s) return
     if((creation || proposal) && /^(confirm|yes confirm|हाँ पुष्टि करें|पुष्टि करें|haan confirm)$/i.test(text)){confirmButton.current?.click();return}
     if(/^(cancel|रद्द करें)$/i.test(text)){setAdding('');setCreation(null);propose(null);report('');return}
+    if(saving.current)return
+    confirmationOwner.current=owner
+    confirmationExpires.current=Date.now()+120000
     propose(null)
     report('')
-    if(via==='voice' && !settings.demoProfile){
+    if(!settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
       try{
         const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
         if(!error && typeof data?.command==='string')text=data.command
@@ -99,12 +108,14 @@ export function AskCue() {
       closeCue();navigate({name:'detail',id:matches[0].id});return
     }
     if(/^scan my gmail$/i.test(text)){
-      if(settings.demoProfile){report('Sign in to scan Gmail.');return}
+      saving.current=true
+      if(settings.demoProfile){saving.current=false;report('Sign in to scan Gmail.');return}
       try{
         const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'scan'}})
         if(error||!Array.isArray(data?.messages))throw Error()
         report('Scanned one page. Open Gmail imports to review and confirm candidates.')
       }catch{report('Could not scan Gmail. Check your connection in Settings.')}
+      finally{saving.current=false}
       return
     }
     if(/^(enable|disable) hourly gmail scanning$/i.test(text) && !settings.demoProfile){
@@ -249,6 +260,8 @@ export function AskCue() {
         {creation && <div className="rounded-lg border border-line p-3"><p>Add {creation.name} · paid recurring · {creation.currency} {creation.amount} {creation.frequency} · next charge {creation.nextCharge?.date}</p>
           <Button onClick={()=>setCreation(null)}>Cancel</Button><button ref={confirmButton} className="px-3 py-2 text-primary" onClick={async()=>{
             if(saving.current || settings.demoProfile)return
+            const {data}=await getSupabase().auth.getUser()
+            if(data.user?.id!==confirmationOwner.current || Date.now()>confirmationExpires.current){setCreation(null);report('Confirmation expired. Please repeat your command.');return}
             saving.current=true;setCreation(null)
             try{report(await upsertService(creation)?'Subscription saved.':'Could not confirm the new subscription.')}
             finally{saving.current=false}
@@ -257,6 +270,8 @@ export function AskCue() {
           <Button onClick={()=>propose(null)}>Cancel</Button>
           <button ref={confirmButton} className="px-3 py-2 text-primary" onClick={async()=>{
             if(saving.current)return
+            const {data:identity}=await getSupabase().auth.getUser()
+            if(identity.user?.id!==confirmationOwner.current || Date.now()>confirmationExpires.current){propose(null);report('Confirmation expired. Please repeat your command.');return}
             if(/^(enable|disable) hourly gmail scanning$/.test(proposal.command)){
               const enabled=proposal.command.startsWith('enable')
               propose(null)
@@ -274,7 +289,7 @@ export function AskCue() {
             propose(null)
             if(!edit || !target || target!==proposal.before || settings.demoProfile){report('Subscription changed. Review it again.');return}
             saving.current=true
-            try{const updated={...target,...edit};if(Object.entries(edit).every(([k,v])=>JSON.stringify(target[k as keyof Service])===JSON.stringify(v))){report("Already saved.");return}updated.history=[...diffHistory(target,updated),...target.history];report(await upsertService(updated)?'Change saved.':'Could not save the change.')}
+            try{const updated={...target,...edit};if(Object.entries(edit).every(([k,v])=>JSON.stringify(target[k as keyof Service])===JSON.stringify(v))){report("Already saved.");return}updated.history=[...diffHistory(target,updated),...target.history];report(await upsertService(updated,false,target)?'Change saved.':'Could not save the change.')}
             catch{report('Could not confirm the change.')}
             finally{saving.current=false}
           }}>Confirm change</button></div>}

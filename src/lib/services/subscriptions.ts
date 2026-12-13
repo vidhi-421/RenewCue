@@ -66,9 +66,14 @@ export async function readSubscriptions(owner: string) {
   }
 }
 
-export async function writeSubscription(owner: string, s: Service, existing: boolean) {
+export async function writeSubscription(owner: string, s: Service, existing: boolean, expected?: Service) {
   const table = getSupabase().from('subscriptions')
   const values = encodeSubscription(s)
+  if (expected) {
+    const query=table.update(values).eq('user_id',owner).eq('id',s.id).eq('source',JSON.stringify(encodeSubscription(expected).source))
+    const {data}=await query.select().single().throwOnError()
+    return decodeSubscription(data)
+  }
   const query = existing
     ? table.update(values).eq('user_id', owner).eq('id', s.id)
     : table.insert({ user_id: owner, ...values })

@@ -1,4 +1,10 @@
 const hindiPhrases:Record<string,string>={
+  'What is the subscription amount?':'सदस्यता की राशि कितनी है?',
+  'Which currency: INR, USD, EUR or GBP?':'मुद्रा बताएं: INR, USD, EUR या GBP।',
+  'Is billing weekly, monthly, quarterly or yearly?':'भुगतान साप्ताहिक, मासिक, तिमाही या सालाना है?',
+  'What is the next charge date? Use YYYY-MM-DD.':'अगला भुगतान कब है? तारीख YYYY-MM-DD में बताएं।',
+  'Confirmation expired. Please repeat your command.':'पुष्टि की समय सीमा समाप्त हो गई। कृपया आदेश दोहराएं।',
+  'Could not prepare change.':'बदलाव की पुष्टि तैयार नहीं हो सकी।',
   'Upcoming payments in 30 days':'अगले 30 दिनों के भुगतान',
   'Next calendar month':'अगले कैलेंडर महीने का अनुमान',
   '365-day forecast':'365 दिनों का अनुमान',

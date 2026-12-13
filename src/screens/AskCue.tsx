@@ -7,7 +7,7 @@ import { prepareCueAction, executeCueAction } from '../lib/cueTransaction'
 import { getSupabase } from '../lib/supabase'
 import { portfolioAnswer } from '../lib/cuePortfolio'
 import { TODAY } from '../lib/dates'
-import { billingDetails, newVoiceService } from '../lib/cueCreate'
+import { billingDetails, collectBilling, missingBilling, newVoiceService, type BillingDraft } from '../lib/cueCreate'
 import type { Service } from '../lib/types'
 import { normalizeCueCommand } from '../lib/cueNormalize'
 import { proposedCueEdit } from '../lib/cueEdit'
@@ -29,6 +29,7 @@ export function AskCue() {
   const [turns, setTurns] = useState<[number, number, number]>([0, 0, 0])
   const [proposal, propose] = useState<{command:string;before:typeof s}|null>(null)
   const [adding,setAdding]=useState('')
+  const billing=useRef<BillingDraft>({})
   const [creation,setCreation]=useState<Service|null>(null)
   const [feedback, report] = useState('')
   const saving=useRef(false)
@@ -55,7 +56,7 @@ export function AskCue() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => { setThread([]); setAdding('');setCreation(null);propose(null); report(''); setDraft('') }, [cue])
+  useEffect(() => { setThread([]); billing.current={};setAdding('');setCreation(null);propose(null); report(''); setDraft('') }, [cue])
 
   if (!s) return null
 
@@ -92,14 +93,17 @@ export function AskCue() {
       }catch{/* The reviewed transcript still supports the local command parser. */}
     }
     setCreation(null)
-    const add=/^add my (.{1,70}) subscription$/i.exec(text)
+    const add=/^add my (.{1,70}) subscription$/i.exec(text) || /^(.{1,70}) ka subscription add karo$/i.exec(text) || /^(.{1,70}) की सदस्यता जोड़ो$/i.exec(text)
     if(add || adding){
       if(settings.demoProfile){report('Sign in to add a subscription.');return}
       if(text.toLowerCase()==='cancel'){setAdding('');return}
       const name=add?.[1]??adding
       if(services.some(item=>item.name.toLowerCase()===name.toLowerCase())){setAdding('');report('This subscription already exists.');return}
-      const details=add?undefined:billingDetails(text)
-      if(!details){setAdding(name);report('For '+name+', give the currency, amount, billing cycle and next date, for example INR 499 monthly on 2027-01-31. Say cancel to stop.');return}
+      if(add)billing.current={}
+      billing.current=add?{}:collectBilling(text,billing.current)
+      const missing=missingBilling(billing.current)
+      const details=missing?undefined:billing.current as NonNullable<ReturnType<typeof billingDetails>>
+      if(!details){setAdding(name);report(name+' · '+missing);return}
       try{transaction.current=await prepareCueAction({action:'create',value:{name,...details,timezone:settings.timezone}});setAdding('');setCreation(newVoiceService(name,details,settings.timezone))}
       catch{report('Could not prepare subscription. Try again.')}return
     }

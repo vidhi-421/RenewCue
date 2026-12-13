@@ -8,7 +8,7 @@ async function voiceFailure(error:unknown){
   try{
     const response=(error as {context?:Response})?.context
     const data=response instanceof Response?await response.clone().json():null
-    const messages:Record<string,string>={billing_confirmation_required:'Voice requires confirmation that free credits are available and paid overage is disabled.',provider_credentials:'Gnani rejected its configured credential.',quota_or_rate_limit:'Voice quota or provider rate limit reached. Try later.',rate_limit:'Too many voice requests. Wait one minute.',unsupported_input:'Gnani rejected the audio format.',provider_not_configured:'Voice provider configuration is missing.'}
+    const messages:Record<string,string>={billing_confirmation_required:'The server has not enabled free-credit voice testing. A provider spending limit must be confirmed before activation.',credits_exhausted:'Gnani requires credits or payment. Voice stopped; no automatic retry or purchase was made.',provider_credentials:'Gnani rejected its configured credential.',quota_or_rate_limit:'Voice quota or provider rate limit reached. No automatic retry was made.',rate_limit:'Too many voice requests. Wait one minute.',unsupported_input:'Gnani rejected the audio format.',provider_not_configured:'Voice provider configuration is missing.'}
     if(data?.error && messages[data.error])return messages[data.error]
   }catch{}
   return 'Voice request failed. Your text remains available.'
@@ -37,7 +37,8 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       let spoken=localizeCue(answer,target).slice(0,600)
       if(target==='hi-IN'){
         const translation=await getSupabase().functions.invoke('cuevoice',{body:{action:'translate',text:answer.slice(0,600),language:target}})
-        if(translation.error || typeof translation.data?.text!=='string')throw Error('Translation unavailable')
+        if(translation.error)throw translation.error
+        if(typeof translation.data?.text!=='string')throw Error('Translation unavailable')
         spoken=translation.data.text
       }
       if(!active.current || request!==playbackRequest.current)return

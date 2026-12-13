@@ -15,6 +15,18 @@ Deno.serve(async req => {
     if (!authorization?.startsWith('Bearer ')) return reply({},401)
     const user=await fetch(env('SUPABASE_URL')+'/auth/v1/user',{headers:{Authorization:authorization,apikey:env('SUPABASE_ANON_KEY')},signal:AbortSignal.timeout(5000)})
     if (!user.ok) return reply({},401)
+    if(req.headers.get('content-type')?.includes('application/json')){
+      const input=await req.clone().json()
+      if(['prepare','execute'].includes(input.action)){
+        const rpc=input.action==='prepare'?'prepare_cuevoice_action':'execute_cuevoice_action'
+        const response=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/'+rpc,{
+          method:'POST',headers:{Authorization:authorization,apikey:env('SUPABASE_ANON_KEY'),'Content-Type':'application/json'},
+          body:JSON.stringify(input.action==='prepare'?{p_payload:input.payload}:{p_id:input.id}),
+          signal:AbortSignal.timeout(10000),redirect:'error'})
+        if(!response.ok)return reply({error:'action_rejected'},409)
+        return reply(await response.json())
+      }
+    }
     const key=env('GNANI_API_KEY')
     if (!key || env('CUEVOICE_FREE_USAGE_VERIFIED')!=='true') return reply({error:'Voice processing is unavailable. Use text.'},503)
     const providerHeaders={'X-API-Key-ID':key}

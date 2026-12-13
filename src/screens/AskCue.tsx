@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { fmtShortVal } from '../lib/dates'
 import { fmtMoney } from '../lib/reminders'
 import { SUGGESTIONS, cueAnswer, type CueReply } from '../lib/cue'
-import { diffHistory } from './ServiceSheet'
+import { prepareCueAction, executeCueAction } from '../lib/cueTransaction'
 import { getSupabase } from '../lib/supabase'
 import { portfolioAnswer } from '../lib/cuePortfolio'
 import { TODAY } from '../lib/dates'
@@ -32,6 +32,7 @@ export function AskCue() {
   const [creation,setCreation]=useState<Service|null>(null)
   const [feedback, report] = useState('')
   const saving=useRef(false)
+  const transaction=useRef('')
   const confirmationExpires=useRef(0)
   const confirmationOwner=useRef('')
   const confirmButton=useRef<HTMLButtonElement>(null)
@@ -99,7 +100,8 @@ export function AskCue() {
       if(services.some(item=>item.name.toLowerCase()===name.toLowerCase())){setAdding('');report('This subscription already exists.');return}
       const details=add?undefined:billingDetails(text)
       if(!details){setAdding(name);report('For '+name+', give the currency, amount, billing cycle and next date, for example INR 499 monthly on 2027-01-31. Say cancel to stop.');return}
-      setAdding('');setCreation(newVoiceService(name,details,settings.timezone));return
+      try{transaction.current=await prepareCueAction({action:'create',value:{name,...details,timezone:settings.timezone}});setAdding('');setCreation(newVoiceService(name,details,settings.timezone))}
+      catch{report('Could not prepare subscription. Try again.')}return
     }
     const cancel=/^help me cancel (.{1,70})$/i.exec(text)
     if(cancel){
@@ -122,7 +124,7 @@ export function AskCue() {
       return
     }
     if(/^(enable|disable) hourly gmail scanning$/i.test(text) && !settings.demoProfile){
-      propose({command:text.toLowerCase(),before:s});return
+      try{transaction.current=await prepareCueAction({action:'gmail',value:text.toLowerCase().startsWith('enable')});propose({command:text.toLowerCase(),before:s})}catch{report('Could not prepare Gmail preference.')}return
     }
     const targets=services.filter(item=>proposedCueEdit(text,item))
     if(targets.length>1 && !/^remind me /i.test(text)){report("Multiple subscriptions match. Open the one you want to edit.");return}
@@ -130,7 +132,10 @@ export function AskCue() {
     const edit=proposedCueEdit(text,target)
     if(edit){
       if(settings.demoProfile){report('Sign in to change a saved subscription.');return}
-      propose({command:text,before:target})
+      const action='amount' in edit?'price':'frequency' in edit?'cycle':'nextCharge' in edit?'renewal':'reminder'
+      const value='amount' in edit?edit.amount:'frequency' in edit?edit.frequency:'nextCharge' in edit?edit.nextCharge.date:edit.leadDays
+      try{transaction.current=await prepareCueAction({action,id:target.id,value});propose({command:text,before:target})}catch{report('Could not prepare change.')}
+
       return
     }
     const query=text
@@ -266,7 +271,8 @@ export function AskCue() {
             const {data}=await getSupabase().auth.getUser()
             if(data.user?.id!==confirmationOwner.current || Date.now()>confirmationExpires.current){setCreation(null);report('Confirmation expired. Please repeat your command.');return}
             saving.current=true;setCreation(null)
-            try{report(await upsertService(creation)?'Subscription saved.':'Could not confirm the new subscription.')}
+            try{await executeCueAction(transaction.current);report('Subscription saved.');window.dispatchEvent(new Event('cuevoice-saved'))}
+            catch{report('Could not confirm the new subscription.')}
             finally{saving.current=false}
           }}>Confirm subscription</button></div>}
         {proposal && <div className="rounded-lg border border-line p-3"><p>{proposal.before?.name} · {proposal.command}</p>
@@ -281,7 +287,8 @@ export function AskCue() {
               if(settings.demoProfile)return
               saving.current=true
               try{
-                const {data,error}=await getSupabase().functions.invoke('gmail',{body:{action:'background',enabled}})
+                const data=await executeCueAction(transaction.current)
+                const error=false
                 report(!error && data?.enabled===enabled?'Hourly Gmail scanning '+(enabled?'enabled.':'disabled.'):'Could not confirm hourly scanning.')
               }catch{report('Could not confirm hourly scanning.')}
               finally{saving.current=false}
@@ -292,7 +299,7 @@ export function AskCue() {
             propose(null)
             if(!edit || !target || target!==proposal.before || settings.demoProfile){report('Subscription changed. Review it again.');return}
             saving.current=true
-            try{const updated={...target,...edit};if(Object.entries(edit).every(([k,v])=>JSON.stringify(target[k as keyof Service])===JSON.stringify(v))){report("Already saved.");return}updated.history=[...diffHistory(target,updated),...target.history];report(await upsertService(updated,false,target)?'Change saved.':'Could not save the change.')}
+            try{await executeCueAction(transaction.current);report('Change saved.');window.dispatchEvent(new Event('cuevoice-saved'))}
             catch{report('Could not confirm the change.')}
             finally{saving.current=false}
           }}>Confirm change</button></div>}

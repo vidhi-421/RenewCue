@@ -100,6 +100,17 @@ function useStoreValue() {
   const closeCue = useCallback(() => setState((s) => ({ ...s, cue: null })), []);
 
   const writing = useRef(false);
+  useEffect(()=>{
+    const refresh=async()=>{
+      const user=owner.current
+      const request=version.current
+      if(!user)return
+      try{const services=await readSubscriptions(user);if(version.current===request)setState(s=>({...s,services}))}
+      catch{toast('Saved changes could not be refreshed. Reload to view them.','neutral')}
+    }
+    window.addEventListener('cuevoice-saved',refresh)
+    return ()=>window.removeEventListener('cuevoice-saved',refresh)
+  },[])
   const upsertService = useCallback(async (service: Service, remove = false, expected?: Service) => {
     const current = stateRef.current;
     const user = owner.current;

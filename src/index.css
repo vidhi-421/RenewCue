@@ -6,8 +6,7 @@
   Colour/*, Type/* and Radius/*. Spacing follows an 8 px rhythm.
 */
 @theme {
-  /* Body: Arial 400. Headings, names, figures and buttons: Poppins. */
-  --font-sans: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+  --font-sans: system-ui, Arial, sans-serif;
   --font-heading: 'Poppins', ui-sans-serif, system-ui, sans-serif;
 
   /* Colour */
@@ -76,7 +75,6 @@
 @layer base {
   html {
     background: var(--color-canvas);
-    /* Body copy: Arial 400 in secondary purple-grey */
     color: var(--color-muted);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -103,8 +101,10 @@
     color: var(--color-title);
     font-weight: 700;
   }
+  button, input, select, textarea, table, dialog {
+    font-family: var(--font-sans);
+  }
   button {
-    font-family: var(--font-heading);
     font-weight: 600;
   }
   :focus-visible {
@@ -166,6 +166,9 @@
 }
 
 @layer utilities {
+  :is(button, input, select, textarea, nav a, [role="button"]).font-heading {
+    font-family: var(--font-sans);
+  }
   .bg-canvas.text-ink { color: var(--color-muted); }
   :is(h1, h2, h3, h4, .font-heading.text-service, strong.font-heading) {
     color: var(--color-title);

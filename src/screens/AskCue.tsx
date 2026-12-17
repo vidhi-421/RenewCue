@@ -148,7 +148,7 @@ export function AskCue() {
   return (
     <section
       aria-label={`Ask Cue about ${s?.name ?? 'your subscriptions'}`}
-      className="fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden bg-[#F5F2FF] font-[Arial] lg:left-auto lg:w-[480px] lg:border-l lg:border-line lg:shadow-xl"
+      className="fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden bg-[#F5F2FF] font-sans lg:left-auto lg:w-[480px] lg:border-l lg:border-line lg:shadow-xl"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-purple-100 bg-white px-5 py-4">
         <div className="min-w-0"><h2 ref={headRef} tabIndex={-1} style={{fontFamily:"Poppins, sans-serif",fontWeight:700,color:"#24212D"}} className="text-xl outline-none">CueVoice</h2>

@@ -2,6 +2,19 @@ import type { Service } from './types'
 
 export type ForecastService = Service & { customInterval?: { unit: 'days' | 'months'; count: number } }
 const day = 86400000
+export function monthlyTotals(services: Service[], demo=false) {
+  const totals=new Map<Service['currency'], number>()
+  for(const s of services){
+    if(s.status!=='active'||s.plan!=='paid'||s.amount==null||!Number.isFinite(s.amount)||s.amount<0)continue
+    if(s.payment!=='recurring' && !(demo && !s.payment))continue
+    const c=s.customInterval
+    if(c && (!Number.isSafeInteger(c.count)||c.count<1))continue
+    const factor=c?(c.unit==='days'?365.2425/12:1)/c.count:
+      s.frequency?{weekly:52/12,monthly:1,quarterly:1/3,yearly:1/12}[s.frequency]:0
+    if(factor)totals.set(s.currency,(totals.get(s.currency)??0)+s.amount*factor)
+  }
+  return totals
+}
 function date(value: string) {
   const time = Date.parse(value + 'T00:00:00Z')
   return Number.isFinite(time) && new Date(time).toISOString().slice(0,10) === value ? time : null

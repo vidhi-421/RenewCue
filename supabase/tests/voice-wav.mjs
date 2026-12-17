@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {speechCost} from '../functions/cuevoice/budget.mjs'
 import {createServer} from 'vite'
 const vite=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}})
 let closed=false
@@ -6,6 +7,7 @@ globalThis.AudioContext=class{async decodeAudioData(){return {length:3,duration:
 try{
  const {recordingWav}=await vite.ssrLoadModule('/src/lib/recordingWav.ts')
  const wav=await recordingWav(new Blob(['fixture']))
+ assert.equal(await speechCost(wav),5556)
  const bytes=await wav.arrayBuffer(),view=new DataView(bytes)
  assert.equal(new TextDecoder().decode(bytes.slice(0,4)),'RIFF')
  assert.equal(view.getUint32(24,true),16000)

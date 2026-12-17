@@ -1,5 +1,5 @@
 import { payments } from '../lib/types'
-import { forecast } from '../lib/forecast'
+import { forecast, monthlyTotals } from '../lib/forecast'
 import { ServiceLogo } from "../components/ServiceLogo";
 import { useEffect, useState } from "react";
 import { getSupabase } from "../lib/supabase";
@@ -20,13 +20,22 @@ import {
 const panel = "rounded-[10px] border border-line bg-white shadow-[0_2px_4px_#24123104]";
 
 function DeliveredReminders() {
-  const [items, setItems] = useState<{id:string; message:string}[]>([]);
+  const [items, setItems] = useState<{id:string; message:string; is_read:boolean}[]>([]);
+  const [readError,setReadError]=useState(false);
+  async function markRead(id:string){
+    setReadError(false);
+    try {
+      const {error}=await getSupabase().from("notifications").update({is_read:true}).eq("id",id).select("id").single();
+      if(error)throw error;
+      setItems(rows=>rows.map(row=>row.id===id?{...row,is_read:true}:row));
+    } catch {setReadError(true)}
+  }
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     async function refresh() {
       if (document.hidden) return;
-      const {data,error} = await getSupabase().from("notifications").select("id,message")
+      const {data,error} = await getSupabase().from("notifications").select("id,message,is_read")
         .order("created_at",{ascending:false}).limit(20);
       if (active) { setItems(data ?? []); setFailed(!!error); }
     }
@@ -38,7 +47,8 @@ function DeliveredReminders() {
   if (failed) return <p role="status">Recent reminders could not be loaded.</p>;
   return items.length ? <section className={panel+" p-4 text-sm"}>
     <h2>Recent reminders</h2>
-    {items.map(item=><p className="mt-2" key={item.id}>{item.message}</p>)}
+    {readError && <p role="alert">Could not mark the reminder as read. Try again.</p>}
+    {items.map(item=><p className="mt-2" key={item.id}>{item.message} {!item.is_read && <button type="button" className="ml-2 text-primary" onClick={()=>void markRead(item.id)}>Mark as read</button>}</p>)}
   </section> : null;
 }
 
@@ -49,14 +59,7 @@ export function Dashboard() {
   const reminders = route.name === "reminders",
     calendar = route.name === "calendar";
   const active = services.filter((s) => s.status === "active");
-  const totals = new Map<Currency, number>();
-  for (const s of active)
-    if (s.plan === "paid" && s.amount != null && (s.frequency || s.customInterval) && !["once","coins","prepaid"].includes(s.payment??""))
-      totals.set(
-        s.currency,
-        (totals.get(s.currency) ?? 0) +
-          s.amount * (s.customInterval ? (s.customInterval.unit==="days"?365.2425/12:1)/s.customInterval.count : { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 }[s.frequency!]),
-      );
+  const totals = monthlyTotals(active, settings.demoProfile);
   const rows = active.map((s) => {
     const r = reminderFor(s, settings);
     return {

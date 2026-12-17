@@ -163,6 +163,8 @@ export function ServiceDetail({ id, from }: { id: string; from?: 'upcoming' | 's
           {s.plan === 'trial' && !s.trialEnd && <p>Trial end unknown. Check your signup confirmation for the exact date.</p>}
           {s.plan === 'trial' && rem.state !== 'scheduled' && <p>No reminder scheduled. Check your dates and reminder settings.</p>}
           <p>{s.cutoff ? 'Cancel by ' + fmtDateVal(s.cutoff) + '.' : 'Confirm the cancellation deadline with your provider.'} Open subscriptions in the provider account or app store that billed you. Turn off renewal and save the confirmation before marking this service cancelled here.</p>
+          <p className="mt-2">Stopping a payment mandate alone may leave the subscription active.</p>
+          {!settings.demoProfile && <Button className="mt-3" onClick={()=>setHandoff('ask')}>Mark as cancelled in RenewCue</Button>}
         </section>
       )}
 

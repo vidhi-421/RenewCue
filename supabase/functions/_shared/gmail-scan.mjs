@@ -28,7 +28,7 @@ export async function scanStatus(id) {
 export function candidate(m) {
   if (!m.domain) return false;
   const text=m.text.split("\n").slice(2).join("\n");
-  if (/\b(?:special offer|coupon|unsubscribe from marketing|promo code|save up to)\b/i.test(text)) return false;
+  if (/\b(?:special offer|coupon|unsubscribe from marketing|promo code|save up to|one[- ]time (?:payment|purchase)|refund(?:ed| issued| processed)?|(?:payment|charge|debit) (?:was |has )?(?:failed|declined|rejected)|failed (?:payment|charge|debit))\b/i.test(text)) return false;
   return /your (?:subscription|membership|free trial)|next (?:payment|billing|charge)|auto.?pay|renews|renewal date|trial ends|subscribing to|(?:subscription|membership) cancel(?:l)?ed|cancellation confirmed|will not renew|(?:price|fee|subscription cost)[^\n]{0,40}from .{1,24} to /i.test(text);
 }
 

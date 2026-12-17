@@ -1,7 +1,17 @@
-import { forecast } from './forecast'
+import { forecast, monthlyTotals } from './forecast'
 import type { Service } from './types'
 export function portfolioAnswer(query:string,services:Service[],selected:Service,today:string) {
   const q=query.toLowerCase()
+  if(/spending every month|monthly spending|har mahine kitna|हर महीने कितना/.test(q)){
+    const amounts=[...monthlyTotals(services)].map(([c,n])=>c+' '+n.toFixed(2))
+    return {grounded:true,text:amounts.length?'Estimated monthly cost of confirmed recurring paid plans: '+amounts.join(', '):'No confirmed recurring paid amounts.'}
+  }
+  const week=/renewing this week|renewals this week|इस हफ्ते|is hafte/.test(q)
+  if(week||/next subscription renew|next renewal/.test(q)){
+    const rows=forecast(services.filter(s=>s.payment==='recurring'),today,week?7:365)
+    const dates=rows.charges.sort((a,b)=>a.date.localeCompare(b.date)).slice(0,week?undefined:1)
+    return {grounded:true,text:(week?'Next 7 days':'Next renewal within 365 days')+' · '+(dates.map(d=>services.find(s=>s.id===d.id)?.name+' '+d.date+' '+d.currency+' '+d.amount).join(', ')||'No confirmed charges')+(rows.omitted.length?' (incomplete records excluded)':'')}
+  }
   const base=new Date(today+'T00:00:00Z')
   const next=new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+1,1))
   const end=new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth()+2,1))
@@ -10,7 +20,7 @@ export function portfolioAnswer(query:string,services:Service[],selected:Service
     const trials=services.filter(s=>s.status==='active'&&s.plan==='trial'&&s.trialEnd&&Date.parse(s.trialEnd.date)>=+base&&Date.parse(s.trialEnd.date)<limit)
     return {grounded:true,text:trials.map(s=>s.name+' · '+s.trialEnd?.date).join('\n')||'No confirmed trial expirations in the next 30 days.'}
   }
-  if(/increased in price|price increases|price decreases|decreased in price/.test(q)){
+  if(/becoming more expensive|increased in price|price increases|price decreases|decreased in price/.test(q)){
     const direction=q.includes('decreas')?'Decrease':'Increase'
     const increases=services.flatMap(s=>s.history.filter(h=>h.text.startsWith('Price changed from ')&&h.text.includes('· '+direction+' of')).map(h=>s.name+' · '+h.at+' · '+h.text))
     return {grounded:true,text:increases.join('\n')||'No recorded price '+direction.toLowerCase()+'s.'}

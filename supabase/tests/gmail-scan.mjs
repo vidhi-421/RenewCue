@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import {candidate} from '../functions/_shared/gmail-scan.mjs'
+for(const reason of ['payment declined','refund issued','one-time purchase','charge failed']){
+ assert.equal(candidate({domain:'example.com',text:'Provider\nDate\nYour subscription '+reason}),false)
+}
 import {seal} from '../functions/_shared/gmail.mjs'
 const id='11111111-1111-4111-8111-111111111111'
 const cfg={APP_ORIGIN:'https://client.invalid',GMAIL_SCAN_TOKEN:'x'.repeat(40),GMAIL_KEY_BASE64:btoa('k'.repeat(32)),SUPABASE_SERVICE_ROLE_KEY:'fixture',SUPABASE_URL:'https://data.invalid',GMAIL_CLIENT_ID:'fixture',GMAIL_CLIENT_SECRET:'fixture'}

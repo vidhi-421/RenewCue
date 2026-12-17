@@ -1,4 +1,5 @@
 import { canonicalCommand, instructions } from './actions.mjs'
+import { guardedCall, speechCost, synthesisCost, evonCost } from './budget.mjs'
 const env = name => Deno.env.get(name)
 const base = 'https://api.vachana.ai'
 const usage=new Map()
@@ -37,11 +38,13 @@ Deno.serve(async req => {
     const key=env('GNANI_API_KEY')
     if (!key || env('CUEVOICE_FREE_USAGE_VERIFIED')!=='true') return reply({error:!key?'provider_not_configured':'billing_confirmation_required'},503)
     const providerHeaders={'X-API-Key-ID':key}
-    let path,body,translationSource
+    let path,body,translationSource,cost
     if (req.headers.get('content-type')?.includes('multipart/form-data')) {
       const form=await req.formData()
       const file=form.get('audio_file'), language=form.get('language_code')
       if (!(file instanceof File) || !file.size || file.type!=='audio/wav' || file.size>1500000 || !languages.includes(language)) return reply({},400)
+      cost=await speechCost(file)
+      if(!cost)return reply({error:'unsupported_input'},400)
       const audio=new FormData()
       audio.set('audio_file',file,'command.wav')
       audio.set('language_code',language)
@@ -60,10 +63,20 @@ Deno.serve(async req => {
         body=JSON.stringify({model:'evon-v3.5',messages:[{role:'system',content:instructions},{role:'user',content:data.text}],max_tokens:160})
       }else if(data.action==='speak' && languages.slice(1).includes(data.language)){
         path='/api/v1/tts/inference'
+        cost=synthesisCost(data.text)
         body=JSON.stringify({text:data.text,model:'timbre-v3.0',voice:'Shivani',language:data.language,audio_config:{encoding:'linear_pcm',container:'wav',sample_rate:48000}})
       }else return reply({},400)
     }
-    const response=await fetch(base+path,{method:'POST',headers:providerHeaders,body,redirect:'error',signal:AbortSignal.timeout(20000)})
+    const llm=path==='/v1/chat/completions'
+    if(llm){
+      if(env('CUEVOICE_LLM_PREPAID_VERIFIED')!=='true')return reply({error:'budget_unavailable'},503)
+      // Reserve the full context ceiling, including provider-side formatting.
+      cost=evonCost(65536,JSON.parse(body).max_tokens)
+      const ceiling=env('CUEVOICE_LLM_MAX_MICRO_INR')
+      if(ceiling!==undefined && !(cost<=Number(ceiling)))return reply({error:'budget_unavailable'},503)
+    }
+    const response=await guardedCall(cost,llm,env,()=>fetch(base+path,{method:'POST',headers:providerHeaders,body,redirect:'error',signal:AbortSignal.timeout(20000)}))
+    if(!response)return reply({error:'budget_unavailable'},503)
     if(!response.ok){
       const code=response.status===402?'credits_exhausted':response.status===429?'quota_or_rate_limit':response.status===401||response.status===403?'provider_credentials':response.status===400||response.status===422?'unsupported_input':'provider_unavailable'
       return reply({error:code},response.status===402?402:response.status===429?429:502)

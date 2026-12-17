@@ -74,7 +74,8 @@ export function AskCue() {
     confirmationExpires.current=Date.now()+120000
     propose(null)
     report('')
-    if(!settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
+    const direct=!adding && s && portfolioAnswer(text,services,s,TODAY)
+    if(!direct && !settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
       try{
         const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
         if(!error && typeof data?.command==='string')text=data.command

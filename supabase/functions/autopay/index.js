@@ -8,7 +8,7 @@ async function rpc(name, args = {}) {
     body: JSON.stringify(args), signal: AbortSignal.timeout(4000)
   })
   if (!response.ok) throw Error('RPC failed')
-  if (name === 'claim_autopay') return response.json()
+  if (name === 'claim_autopay'||name==='claim_kapso') return response.json()
 }
 
 Deno.serve(async request => {
@@ -18,7 +18,8 @@ Deno.serve(async request => {
       request.headers.get('x-worker-token') !== secret) return status(403)
   if (env('WHATSAPP_ENABLED') !== 'true') return status(204)
   const kapso=env('WHATSAPP_PROVIDER')==='kapso'
-  if(kapso && (env('KAPSO_BILLING_VERIFIED')!=='true'||env('KAPSO_CONTROLLED_TEST')!=='true'||!/^\+[1-9]\d{7,14}$/.test(env('KAPSO_TEST_RECIPIENT')??'')))return status(503)
+  const production=env('KAPSO_PRODUCTION_APPROVED')==='true' && env('KAPSO_CONTROLLED_TEST')==='false'
+  if(kapso && (env('KAPSO_BILLING_VERIFIED')!=='true'||!/^\d{5,25}$/.test(env('KAPSO_PRODUCTION_PHONE_NUMBER_ID')??'')||!env('KAPSO_WEBHOOK_SECRET')||(!production&&(env('KAPSO_CONTROLLED_TEST')!=='true'||!/^\+[1-9]\d{7,14}$/.test(env('KAPSO_TEST_RECIPIENT')??'')))))return status(503)
   const version = env('GRAPH_VERSION'), sender = env('META_PHONE_NUMBER_ID')
   const access = env('META_ACCESS_TOKEN')
   if (!kapso && (!access || !/^v\d+\.\d+$/.test(version) || !/^\d+$/.test(sender))) return status(503)
@@ -31,9 +32,9 @@ Deno.serve(async request => {
       }
     }
     for (let i=0; i<(kapso?1:2); i++) {
-      const job = await rpc('claim_autopay')
+      const job = kapso?await rpc('claim_kapso',{recipient:production?null:env('KAPSO_TEST_RECIPIENT')}):await rpc('claim_autopay')
       if (!job) break
-      if(kapso && job.phone!==env('KAPSO_TEST_RECIPIENT')){
+      if(kapso && !production && job.phone!==env('KAPSO_TEST_RECIPIENT')){
         await rpc('finish_autopay',{token:job.lease,message_id:null,failure:'recipient_not_allowlisted',retryable:false})
         continue
       }

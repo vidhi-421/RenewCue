@@ -9,7 +9,7 @@ export async function approvedKapsoTemplates(key,waba){
   if(!response.ok)throw Error('Template lookup failed')
   const data=await response.json()
   const templates={}
-  for(const reason of ['renewal','cutoff','trial']){
+  for(const reason of ['renewal','cutoff','trial','price']){
     const name=reason+'_reminder'
     const template=data.data?.find(t=>t.name===name&&t.language==='en'&&t.status==='APPROVED'&&t.category==='UTILITY')
     const body=template?.components?.find(c=>c.type==='BODY')?.text

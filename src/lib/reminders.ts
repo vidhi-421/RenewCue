@@ -48,7 +48,7 @@ export function sendTimeFor(s: Service, days: LeadDays, settings: Settings, send
   const anchor = anchorOf(s)
   if (!anchor) return null
   const ms = anchor.value.time
-    ? toMs(anchor.value, settings.timezone) - days * 86_400_000
+    ? localToMs(addDays(anchor.value.date,-days),anchor.value.time,anchor.value.tz||settings.timezone)
     : localToMs(addDays(anchor.value.date, -days), sendTime || '09:00', settings.timezone)
   return { ms, elapsed: ms <= NOW_MS, when: fmtMs(ms, settings.timezone), short: fmtMsShort(ms, settings.timezone) }
 }
@@ -70,9 +70,10 @@ export type Reminder =
 export function reminderFor(s: Service, settings: Settings): Reminder {
   if (s.status === 'cancelled') return { state: 'cancelled' }
   if (s.status === 'paused') return { state: 'paused' }
+  if (['once','prepaid','coins'].includes(s.payment??'')) return {state:'noChannel'}
   const anchor = anchorOf(s)
   if (!anchor) return { state: 'noDate' }
-  const anchorMs = toMs(anchor.value, settings.timezone)
+  const anchorMs = anchor.value.time ? toMs(anchor.value,settings.timezone) : localToMs(anchor.value.date,'00:00',settings.timezone)
   if (anchorMs <= NOW_MS) return { state: 'passed' }
 
   const days = s.leadDays ?? settings.defaultLead
@@ -83,10 +84,10 @@ export function reminderFor(s: Service, settings: Settings): Reminder {
     // Too late for the chosen lead time: send a catch-up reminder this evening.
     catchUp = true
     const evening = localToMs(TODAY, '18:00', settings.timezone)
-    ms = evening < anchorMs ? evening : NOW_MS + 3_600_000
+    ms = settings.demoProfile ? (evening < anchorMs ? evening : NOW_MS + 3_600_000) : t.ms
   }
   const whatsapp = settings.channels.whatsapp && !!settings.phone?.verified && s.whatsapp
-  const channels = [whatsapp && 'WhatsApp'].filter(
+  const channels = [settings.channels.inApp && 'In-app', whatsapp && 'WhatsApp'].filter(
     Boolean,
   ) as string[]
   if (!channels.length) return { state: 'noChannel' }

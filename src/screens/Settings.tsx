@@ -1,3 +1,4 @@
+import {PhonePreferences} from '../components/PhonePreferences'
 import {Imports} from '../components/Imports'
 import {getSupabase} from '../lib/supabase'
 import { useEffect, useMemo, useState } from 'react'
@@ -213,7 +214,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               onChange={v=>setChannel('inApp',v)} label="In-app reminders"
               description={savingChannel ? 'Saving…' : 'See renewal, trial and cancellation alerts in Reminders.'} />}
             <div>
-              <Switch
+              {!settings.demoProfile?<PhonePreferences/>:<Switch
                 checked={waOn}
                 onChange={(v) => setChannel('whatsapp', v)}
                 label={<span className="inline-flex items-center gap-2"><IconMessage size={18} className="text-muted" />WhatsApp</span>}
@@ -226,7 +227,7 @@ export function SettingsScreen({ section }: { section?: string }) {
                     settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. WhatsApp verification is pending activation.'
                   )
                 }
-              />
+              />}
               {settings.demoProfile && settings.phone?.verified && (
                 <div className="-mt-1 flex gap-4 pb-3">
                   <Button variant="link" size="sm" onClick={() => setWaSetup(true)}>

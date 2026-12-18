@@ -303,6 +303,11 @@ function useStoreValue() {
             next.settings.defaultLead = days === 3 || days === 7 ? days : 1;
             next.settings.channels = { email: preferences.email_enabled, inApp: preferences.in_app_enabled, whatsapp: false };
           }
+          if(user.phone_confirmed_at && user.phone){
+            next.settings.phone={country:'',number:user.phone,verified:true}
+            const {data:consent}=await getSupabase().from('phone_verifications').select('verified_at,consented_at').eq('user_id',id).maybeSingle()
+            next.settings.channels.whatsapp=!!(preferences?.whatsapp_enabled&&consent?.verified_at&&consent.consented_at)
+          }
           if (profile?.onboarding_completed) next.services = await readSubscriptions(id);
           if (request !== version.current) return;
           setAccountClock(next.settings.timezone);

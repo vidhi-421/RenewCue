@@ -1,10 +1,14 @@
-import { payments } from '../lib/types'
-import { forecast, monthlyTotals } from '../lib/forecast'
+import { PaymentCalendar } from "../components/PaymentCalendar";
+import { ExpenseCurve } from "../components/ExpenseCurve";
+import { identifyBrand } from "../lib/brands";
+import { IconMic } from "../components/icons";
+import { payments } from "../lib/types";
+import { forecast, monthlyTotals } from "../lib/forecast";
 import { ServiceLogo } from "../components/ServiceLogo";
 import { useEffect, useState } from "react";
 import { getSupabase } from "../lib/supabase";
 import { useStore } from "../store";
-import { fmtDay, fmtLong, TODAY, daysFromToday, msToLocal } from "../lib/dates";
+import { fmtDay, fmtLong, TODAY, daysFromToday, msToLocal, setAccountClock } from "../lib/dates";
 import { fmtMoney, reminderFor } from "../lib/reminders";
 import type { Currency } from "../lib/types";
 import {
@@ -20,36 +24,101 @@ import {
 const panel = "rounded-[10px] border border-line bg-white shadow-[0_2px_4px_#24123104]";
 
 function DeliveredReminders() {
-  const [items, setItems] = useState<{id:string; message:string; is_read:boolean}[]>([]);
-  const [readError,setReadError]=useState(false);
-  async function markRead(id:string){
+  const [items, setItems] = useState<{ id: string; message: string; is_read: boolean }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [jobs, setJobs] = useState<
+    {
+      id: string;
+      state: string;
+      delivery_status: string | null;
+      reason: string;
+      subscription_id: string;
+    }[]
+  >([]);
+  const { services } = useStore();
+  const [readError, setReadError] = useState(false);
+  async function markRead(id: string) {
     setReadError(false);
     try {
-      const {error}=await getSupabase().from("notifications").update({is_read:true}).eq("id",id).select("id").single();
-      if(error)throw error;
-      setItems(rows=>rows.map(row=>row.id===id?{...row,is_read:true}:row));
-    } catch {setReadError(true)}
+      const { error } = await getSupabase()
+        .from("notifications")
+        .update({ is_read: true })
+        .eq("id", id)
+        .select("id")
+        .single();
+      if (error) throw error;
+      setItems((rows) => rows.map((row) => (row.id === id ? { ...row, is_read: true } : row)));
+    } catch {
+      setReadError(true);
+    }
   }
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     async function refresh() {
       if (document.hidden) return;
-      const {data,error} = await getSupabase().from("notifications").select("id,message,is_read")
-        .order("created_at",{ascending:false}).limit(20);
-      if (active) { setItems(data ?? []); setFailed(!!error); }
+      const { data, error } = await getSupabase()
+        .from("notifications")
+        .select("id,message,is_read")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      const result = await getSupabase()
+        .from("reminder_jobs")
+        .select("id,state,delivery_status,reason,subscription_id")
+        .eq("channel", "whatsapp")
+        .order("scheduled_at", { ascending: false })
+        .limit(20);
+      if (active) {
+        setLoading(false);
+        setFailed(!!error || !!result.error);
+        setItems(data ?? []);
+        setJobs(Array.isArray(result.data) ? (result.data as unknown as typeof jobs) : []);
+      }
     }
     void refresh();
-    const timer = window.setInterval(refresh,60000);
-    document.addEventListener("visibilitychange",refresh);
-    return () => {active=false; clearInterval(timer); document.removeEventListener("visibilitychange",refresh)};
-  },[]);
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
   if (failed) return <p role="status">Recent reminders could not be loaded.</p>;
-  return items.length ? <section className={panel+" p-4 text-sm"}>
-    <h2>Recent reminders</h2>
-    {readError && <p role="alert">Could not mark the reminder as read. Try again.</p>}
-    {items.map(item=><p className="mt-2" key={item.id}>{item.message} {!item.is_read && <button type="button" className="ml-2 text-primary" onClick={()=>void markRead(item.id)}>Mark as read</button>}</p>)}
-  </section> : null;
+  if (loading) return <p role="status">Loading notifications…</p>;
+  return items.length || jobs.length ? (
+    <section className={panel + " p-4 text-sm"}>
+      <h2>Recent reminders · {items.filter((i) => !i.is_read).length} unread</h2>
+      {jobs.map((j) => (
+        <p key={j.id}>
+          WhatsApp · {services.find((s) => s.id === j.subscription_id)?.name} · {j.reason} ·{" "}
+          {j.delivery_status ??
+            (j.state === "sent"
+              ? "Accepted by provider"
+              : j.state === "pending"
+                ? "Scheduled"
+                : j.state)}
+        </p>
+      ))}
+      {readError && <p role="alert">Could not mark the reminder as read. Try again.</p>}
+      {items.map((item) => (
+        <p className="mt-2" key={item.id}>
+          {item.message}{" "}
+          {!item.is_read && (
+            <button
+              type="button"
+              className="ml-2 text-primary"
+              onClick={() => void markRead(item.id)}
+            >
+              Mark as read
+            </button>
+          )}
+        </p>
+      ))}
+    </section>
+  ) : !failed ? (
+    <p>No recent notifications.</p>
+  ) : null;
 }
 
 export function Dashboard() {
@@ -58,14 +127,72 @@ export function Dashboard() {
   const [sort, setSort] = useState("Renewal date");
   const reminders = route.name === "reminders",
     calendar = route.name === "calendar";
+  const [, refreshClock] = useState(0);
+  useEffect(() => {
+    if (settings.demoProfile) return;
+    const refresh = () => {
+      if (!document.hidden) {
+        setAccountClock(settings.timezone);
+        refreshClock((t) => t + 1);
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [settings.timezone, settings.demoProfile]);
   const active = services.filter((s) => s.status === "active");
   const totals = monthlyTotals(active, settings.demoProfile);
-  const rows = active.map((s) => {
+  const [focus, select] = useState(-1);
+  const [filter, setFilter] = useState("active");
+  const [category, setCategory] = useState("");
+
+  const [notice, show] = useState(false);
+  const [sync, setSync] = useState("");
+  useEffect(() => {
+    if (settings.demoProfile) return;
+    let live = true;
+    const call = async (action: string) => {
+      const { data, error } = await getSupabase().functions.invoke("gmail", { body: { action } });
+      if (error) throw error;
+      return data;
+    };
+    void (async () => {
+      const connected = (await call("status")).connected;
+      const q = connected ? await call("queue") : null;
+      if (live)
+        setSync(
+          !connected
+            ? "Disconnected"
+            : !q.enabled
+              ? "Connected · manual"
+              : q.failed
+                ? "Scan failed"
+                : q.scannedAt
+                  ? "Synced " + new Date(q.scannedAt).toLocaleString()
+                  : "First scan pending",
+        );
+    })().catch(() => {
+      if (live) setSync("Status unavailable");
+    });
+    return () => {
+      live = false;
+    };
+  }, [settings.email, settings.demoProfile]);
+  const group = (name: string) => identifyBrand(name)?.category || "Other";
+  const week = forecast(services, TODAY, 7).charges;
+  const rows = services.map((s) => {
     const r = reminderFor(s, settings);
     return {
       s,
-      date: s.plan==="trial" && s.trialEnd ? s.trialEnd.date : s.nextCharge?.date,
-      rem: r.state === "scheduled" ? msToLocal(r.ms, settings.timezone).date : undefined,
+      date: s.plan === "trial" && s.trialEnd ? s.trialEnd.date : s.nextCharge?.date,
+      rem:
+        s.status === "active" && r.state === "scheduled" && !r.catchUp
+          ? msToLocal(r.ms, settings.timezone).date
+          : undefined,
     };
   });
   const soon = (date?: string) => date && daysFromToday(date) >= 0 && daysFromToday(date) < 7;
@@ -78,7 +205,7 @@ export function Dashboard() {
     },
     {
       label: "Upcoming charges",
-      value: rows.filter((x) => soon(x.s.nextCharge?.date)).length,
+      value: week.length,
       note: "Next 7 days",
       Icon: IconClock,
     },
@@ -104,8 +231,12 @@ export function Dashboard() {
       reminders
         ? x.rem
         : calendar
-          ? x.date
-          : x.s.name.toLowerCase().includes(query.trim().toLowerCase()),
+          ? x.s.status === "active" && x.date
+          : (!category || group(x.s.name) === category) &&
+            (filter === "all" ||
+              x.s.status === filter ||
+              (x.s.status === "active" && x.s.plan === filter)) &&
+            x.s.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) =>
       sort === "Name"
@@ -114,20 +245,18 @@ export function Dashboard() {
     );
   const dateLabel = (d: string) => fmtDay(d) + ", " + d.slice(0, 4);
   return (
-    <div className="@container text-sm text-muted [&_button]:font-heading [&_button]:font-semibold">
+    <div className="rc-dashboard @container text-sm tabular-nums">
       <header className="flex items-center gap-4 py-5">
         <h1 className="mr-auto text-2xl tracking-tight sm:text-[28px]">
           {reminders ? "Reminders" : calendar ? "Calendar" : "Dashboard"}
         </h1>
         <button
-          className="relative hidden sm:block"
-          aria-label="Upcoming reminders"
-          onClick={() => navigate({ name: "reminders" })}
+          className="relative p-2"
+          aria-label="Notifications"
+          aria-expanded={notice}
+          onClick={() => show(!notice)}
         >
           <IconBell size={23} />
-          {!!stats[2].value && (
-            <span className="absolute right-0 top-0 size-2 rounded-full bg-primary" />
-          )}
         </button>
         <button
           aria-label="Profile"
@@ -140,7 +269,12 @@ export function Dashboard() {
           <span className="max-w-28 truncate max-sm:hidden">{settings.name}</span>
         </button>
       </header>
-      {reminders && !settings.demoProfile && <DeliveredReminders key={settings.email} />}
+      {(notice || reminders) &&
+        (settings.demoProfile ? (
+          <p>Demo · No received notifications</p>
+        ) : (
+          <DeliveredReminders key={settings.email} />
+        ))}
       <div className="flex items-center justify-between border-t border-line py-5">
         <div>
           <h2 className="text-lg">
@@ -149,45 +283,157 @@ export function Dashboard() {
           <p className="text-[13px]">{fmtLong(TODAY)}</p>
         </div>
         <button
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-[13px] text-white hover:bg-primary-hover"
+          className="flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-3 text-[13px] text-white hover:bg-[#374151]"
           onClick={() => openSheet({ kind: "add", tab: "manual" })}
         >
           <IconPlus size={17} />
           Add service
         </button>
       </div>
-      <button className="mb-4 rounded-lg border border-line bg-white px-4 py-3 font-heading text-primary" onClick={()=>openCue(services[0]?.id ?? "global")}>Talk to CueVoice · Microphone</button>
+      {calendar && <PaymentCalendar />}
       {!calendar && !reminders && (
         <>
-          <section className="grid grid-cols-2 gap-3 @min-[728px]:grid-cols-4">
-            {stats.map(({ label, value, note, Icon }) => (
-              <div key={label} className={panel + " p-4"}>
-                <div className="flex items-center justify-between gap-1 text-ink text-[13px] [&_svg]:shrink-0 [&_svg]:text-primary">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <button
+              className="inline-flex items-center gap-2 rounded-lg bg-[#374151] px-3 py-2 text-white transition hover:bg-[#111827] active:scale-95"
+              onClick={() => openCue(services[0]?.id ?? "global")}
+            >
+              <IconMic size={18} />
+              Talk to CueVoice <span aria-hidden>ıɪı</span>
+            </button>
+            {!settings.demoProfile && (
+              <button className="text-xs" onClick={() => navigate({ name: "settings" })}>
+                Gmail · {sync || "Checking…"}
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 @min-[780px]:grid-cols-[1.3fr_1fr_1fr_1fr]">
+            {stats.map(({ label, value, note, Icon }, i) => (
+              <button
+                key={label}
+                aria-expanded={focus === i}
+                onClick={() => {
+                  select(i === focus ? -1 : i);
+                  if (i === 3) {
+                    setFilter("active");
+                    setQuery("");
+                    setCategory("");
+                  }
+                }}
+                className="min-w-0 rounded-xl bg-[#374151] p-4 text-left text-white transition first:bg-[#111827] hover:-translate-y-0.5 aria-expanded:ring-2 aria-expanded:ring-[#6B7280] aria-expanded:ring-offset-2"
+              >
+                <span className="flex items-center justify-between gap-1 text-[13px] text-[#E5E7EB]">
                   {label}
-                  <Icon size={18} />
-                </div>
-                <h3 className="my-2 text-xl @min-[500px]:text-[24px] leading-8 tracking-tight">
-                  {value}
-                </h3>
-                <p className="text-xs">{note}</p>
-              </div>
+                  <Icon size={16} />
+                </span>
+                <span className="my-2 block text-xl font-semibold">{value}</span>
+                <span className="text-xs text-[#D1D5DB]">{note}</span>
+              </button>
             ))}
-          </section>
-          <section className={panel + ' mt-3 p-4'} aria-label="Expense forecast">
-            <h2 className="text-lg">Expense forecast</h2>
-{services.filter(s=>s.status==='active' && (s.plan==='trial'||s.history.find(h=>h.text.startsWith('Price changed from '))?.text.includes('· Increase of'))).map(s=><button key={s.id} className="block text-left text-sm text-primary mt-2" onClick={()=>navigate({name:'detail',id:s.id,from:'services'})}>{s.name} · {s.plan==='trial' ? 'Trial deadline '+(s.cutoff?.date||s.trialEnd?.date||s.nextCharge?.date||'unknown') : s.history.find(h=>h.text.startsWith('Price changed from '))?.text}</button>)}
-<details className="mt-2"><summary className="cursor-pointer">Next 30 days by charge</summary>{forecast(services,TODAY,30).charges.sort((a,b)=>a.date.localeCompare(b.date)).map(c=><p key={c.id+c.date}>{c.date} · {services.find(s=>s.id===c.id)?.name} · {fmtMoney(c.amount,c.currency as Currency)}</p>)}</details>
-            <div className="grid grid-cols-2 gap-3 mt-3 @min-[728px]:grid-cols-4">
-              {[7,30,90,365].map(days => {
-                const result = forecast(services, TODAY, days)
-                return <div key={days}><p className="text-xs">Next {days} days</p><strong className="text-ink">{Object.entries(result.totals).map(([currency,value]) => fmtMoney(value,currency as Currency)).join(' + ') || 'No known charges'}</strong>{result.omitted.length > 0 && <p className="text-xs">{result.omitted.length} missing amount or date</p>}</div>
-              })}
-            </div>
-            <p className="mt-2 text-xs">Includes today. Future repeats require confirmed recurring payments. Currencies stay separate. Estimates assume unchanged prices.</p>
-          </section>
+          </div>
+          {focus >= 0 && (
+            <section className="mt-3 space-y-2 rounded-lg border bg-white p-4">
+              <h3>{stats[focus].label}</h3>
+              {focus === 1
+                ? week.length
+                  ? week.map((c) => (
+                      <button
+                        className="block"
+                        key={c.id + c.date}
+                        onClick={() => navigate({ name: "detail", id: c.id })}
+                      >
+                        {services.find((s) => s.id === c.id)?.name} · {c.date} ·{" "}
+                        {fmtMoney(c.amount, c.currency as Currency)} ·{" "}
+                        {services.find((s) => s.id === c.id)?.plan === "trial"
+                          ? "Estimated conversion"
+                          : "Expected"}
+                      </button>
+                    ))
+                  : "No known charges this week."
+                : null}
+              {focus === 2 && (
+                <button onClick={() => navigate({ name: "reminders" })}>
+                  Manage schedule and view received alerts →
+                </button>
+              )}
+              {focus === 3 && (
+                <button onClick={() => document.getElementById("service-search")?.focus()}>
+                  Search and filter active services ↓
+                </button>
+              )}
+              {focus !== 1 &&
+                rows
+                  .filter(
+                    (x) =>
+                      x.s.status === "active" &&
+                      (focus === 0
+                        ? monthlyTotals([x.s], settings.demoProfile).size || x.s.plan === "trial"
+                        : focus === 2
+                          ? soon(x.rem)
+                          : true),
+                  )
+                  .map(({ s, rem }) => (
+                    <button
+                      className="block text-left"
+                      key={s.id}
+                      onClick={() =>
+                        navigate({ name: focus === 2 ? "reminder" : "detail", id: s.id })
+                      }
+                    >
+                      {s.name} ·{" "}
+                      {focus === 2
+                        ? "Scheduled " + rem
+                        : s.plan === "trial"
+                          ? "Trial · excluded from monthly spending"
+                          : focus === 0
+                            ? [...monthlyTotals([s], settings.demoProfile)].map(
+                                ([c, n]) => fmtMoney(n, c) + " / month",
+                              )
+                            : s.plan}
+                    </button>
+                  ))}
+              {focus === 0 && !totals.size && "No confirmed paid recurring expenses."}
+              {focus === 2 && !stats[2].value && " No scheduled reminders this week."}
+            </section>
+          )}
+          <div className="mt-4 space-y-3">
+            {active.map((s) => {
+              const date = s.cutoff?.date || s.trialEnd?.date;
+              const n = date ? daysFromToday(date) : null;
+              const price = s.history.find((h) => h.text.startsWith("Price changed from "))?.text;
+              return s.plan === "trial" || price?.includes("· Increase of") ? (
+                <button
+                  key={s.id}
+                  className="block text-left text-sm"
+                  onClick={() => navigate({ name: "detail", id: s.id })}
+                >
+                  {s.name} ·{" "}
+                  {s.plan === "trial"
+                    ? (s.cutoff ? "Cancel by " : "Trial ends ") +
+                      (date || "unknown") +
+                      (n === null
+                        ? ""
+                        : n < 0
+                          ? " · passed"
+                          : n === 0
+                            ? " · today"
+                            : " · " + n + " days left")
+                    : price}
+                </button>
+              ) : null;
+            })}
+            <ExpenseCurve />
+          </div>
           <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg mr-auto">My subscriptions</h2>
+            <button
+              className="rounded-lg border bg-white px-3 py-2"
+              onClick={() => navigate({ name: "calendar" })}
+            >
+              Payment calendar
+            </button>
             <input
+              id="service-search"
               type="search"
               aria-label="Search subscriptions"
               placeholder="Search subscriptions"
@@ -195,6 +441,29 @@ export function Dashboard() {
               onChange={(e) => setQuery(e.target.value)}
               className="min-w-0 w-full @min-[570px]:w-48 rounded-lg border border-line bg-white px-3 py-2 text-[13px]"
             />
+            <select
+              className="rounded-lg border p-2"
+              aria-label="Subscription status"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              {["active", "paid", "trial", "paused", "cancelled", "all"].map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <select
+              className="max-w-full rounded-lg border p-2"
+              aria-label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {[...new Set(services.map((s) => group(s.name)))].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
             <select
               aria-label="Sort subscriptions"
               className="rounded-lg border border-line bg-white px-3 py-2 text-[13px]"
@@ -213,7 +482,7 @@ export function Dashboard() {
             ? "No reminders scheduled."
             : calendar
               ? "No renewals scheduled."
-              : query.trim()
+              : services.length || query.trim()
                 ? "No matching subscriptions. Try another name."
                 : "Add a service to start tracking subscriptions."}
         </p>
@@ -254,7 +523,15 @@ export function Dashboard() {
                   <h3 className="truncate text-base" title={s.name}>
                     {s.name}
                   </h3>
-                  <p className="text-[13px]">{s.payment && s.payment !== "unknown" ? payments[s.payment] : s.plan === "trial" ? "Free trial" : "Paid plan"}</p>
+                  <p className="text-[13px]">
+                    {s.status !== "active"
+                      ? s.status
+                      : s.payment && s.payment !== "unknown"
+                        ? payments[s.payment]
+                        : s.plan === "trial"
+                          ? "Free trial"
+                          : "Paid plan"}
+                  </p>
                 </div>
                 <details
                   className="ml-auto"
@@ -293,7 +570,7 @@ export function Dashboard() {
                 </details>
               </div>
               <div className="my-2.5 flex flex-wrap items-baseline gap-1.5 text-[13px]">
-                <strong className="font-heading text-xl leading-7 tabular-nums text-title [overflow-wrap:anywhere]">
+                <strong className="text-xl leading-7 tabular-nums text-title [overflow-wrap:anywhere]">
                   {s.amount == null ? "Price unknown" : fmtMoney(s.amount, s.currency)}
                 </strong>
                 {s.frequency && <span>/ {s.frequency.replace(/ly$/, "")}</span>}
@@ -303,7 +580,11 @@ export function Dashboard() {
                 {(
                   [
                     [
-                      s.plan==="trial" ? (s.trialEnd?"Trial ends":"First charge") : "Next renewal",
+                      s.plan === "trial"
+                        ? s.trialEnd
+                          ? "Trial ends"
+                          : "First charge"
+                        : "Next renewal",
                       date,
                       IconCalendar,
                     ],
@@ -314,10 +595,19 @@ export function Dashboard() {
                   <div key={label} className="flex items-center gap-2">
                     <Icon size={16} />
                     {label}
-                    <span className="ml-auto text-right tabular-nums text-title">{d ? dateLabel(d) : "—"}</span>
+                    <span className="ml-auto text-right tabular-nums text-title">
+                      {d ? dateLabel(d) : "—"}
+                    </span>
                   </div>
                 ))}
               </div>
+              <details className="mb-2">
+                <summary className="cursor-pointer">Details</summary>
+                <p>
+                  {group(s.name)} · {s.status}
+                </p>
+                <p>{s.history[0]?.text}</p>
+              </details>
               <button
                 className="mt-auto inline-flex min-h-9 items-center gap-1.5 self-start text-[13px] text-primary hover:text-primary-press hover:underline underline-offset-4"
                 onClick={manage}

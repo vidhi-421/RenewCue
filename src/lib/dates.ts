@@ -10,7 +10,20 @@ export const TIMEZONES: Record<string, { abbr: string; offset: number; label: st
 }
 
 export const tzAbbr = (tz: string) => TIMEZONES[tz]?.abbr ?? tz
-const offsetOf = (tz: string) => TIMEZONES[tz]?.offset ?? 330
+function offsetOf(tz:string,ms:number){
+ const token=new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'longOffset'}).formatToParts(ms).find(p=>p.type==='timeZoneName')?.value
+ const m=/GMT([+-])(\d\d):(\d\d)/.exec(token??'')
+ return m?(m[1]==='-'?-1:1)*(Number(m[2])*60+Number(m[3])):0
+}
+function civilTime(utc:number,tz:string){
+ // PostgreSQL resolves ambiguous and skipped wall times using the standard offset.
+ const before=offsetOf(tz,utc-DAY),after=offsetOf(tz,utc+DAY)
+ const a=utc-before*60000,b=utc-after*60000
+ if(before===after)return a
+ if(offsetOf(tz,a)===before && offsetOf(tz,b)!==after)return a
+ if(offsetOf(tz,b)===after && offsetOf(tz,a)!==before)return b
+ return Math.max(a,b)
+}
 
 const DAY = 86_400_000
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -80,14 +93,14 @@ export function toMs(v: DateVal, userTz: string) {
   const [y, m, d] = split(v.date)
   if (v.time) {
     const [h, mi] = v.time.split(':').map(Number)
-    return Date.UTC(y, m - 1, d, h, mi) - offsetOf(v.tz) * 60_000
+    return civilTime(Date.UTC(y,m-1,d,h,mi),v.tz||userTz)
   }
   // A date without a time counts as the end of that day in the user's timezone.
-  return Date.UTC(y, m - 1, d, 23, 59) - offsetOf(userTz) * 60_000
+  return civilTime(Date.UTC(y,m-1,d,23,59),userTz)
 }
 
 export function msToLocal(ms: number, tz: string) {
-  const local = new Date(ms + offsetOf(tz) * 60_000)
+  const local = new Date(ms + offsetOf(tz,ms) * 60_000)
   const date = local.toISOString().slice(0, 10)
   const time = `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`
   return { date, time }

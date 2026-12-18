@@ -264,3 +264,18 @@
     transform: none !important;
   }
 }
+
+@layer utilities {
+  :is(button,input,select,textarea,table,label,[role=tooltip],.tabular-nums):not(h1,h2,h3,h4) { font-family:inherit }
+}
+.rc-dashboard {
+  --color-primary:#111827; --color-primary-hover:#374151; --color-lavender:#E5E7EB;
+  --color-lavender-strong:#E5E7EB; --color-lilac:#6B7280; --color-line:#E5E7EB;
+  --color-title:#111827; --color-ink:#111827; --color-muted:#374151;
+  color:#374151; background:#F9FAFB; min-height:100vh;
+  box-shadow:0 0 0 100vmax #F9FAFB; clip-path:inset(0 -100vmax);
+}
+.rc-dashboard :is(button,select,input,summary) {font-family:inherit;cursor:pointer}
+.rc-dashboard input {cursor:text}
+.rc-dashboard :focus-visible {outline:2px solid #6B7280;outline-offset:2px}
+.rc-dashboard button {overflow-wrap:anywhere}

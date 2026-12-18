@@ -41,6 +41,7 @@ export function ReminderScreen({ id }: { id: string }) {
     drafts.set(id, d)
   }, [id, d])
 
+  const [sendingBusy,setSendingBusy]=useState(false)
   if (!s) return null
   const anchor = anchorOf(s)
   const dateOnly = !!anchor && !anchor.value.time
@@ -48,10 +49,17 @@ export function ReminderScreen({ id }: { id: string }) {
   const waReady = settings.channels.whatsapp && !!settings.phone?.verified
   const current = reminderFor(s, settings)
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!opt || opt.elapsed) return
     if (!settings.phone?.verified || !settings.channels.whatsapp) {
+      if(!settings.demoProfile){ navigate({name:'settings'});return }
       setSetup(true)
+      return
+    }
+    if(!settings.demoProfile){
+      if(sendingBusy)return
+      setSendingBusy(true)
+      try{if(await updateService(s.id,{whatsapp:true,leadDays:d.lead,sendTime:d.sendTime,language:d.language,status:'active'},'WhatsApp reminder requested'))setSaved(true);else toast('Could not save reminder.','neutral')}finally{setSendingBusy(false)}
       return
     }
     doSave()
@@ -190,13 +198,13 @@ export function ReminderScreen({ id }: { id: string }) {
             <legend className="mb-3 text-[16px] font-semibold">Apply to</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               <Choice name="scope" checked={d.scope === 'service'} onChange={() => setD({ ...d, scope: 'service' })} label={`Just ${s.name}`} description="Other services keep their settings" />
-              <Choice
+              {settings.demoProfile && <Choice
                 name="scope"
                 checked={d.scope === 'default'}
                 onChange={() => setD({ ...d, scope: 'default' })}
                 label="Default for future services"
                 description={`${leadLabel(d.lead)}, in ${d.language === 'hinglish' ? 'Hinglish' : 'English'}`}
-              />
+              />}
             </div>
           </fieldset>
 
@@ -258,15 +266,20 @@ export function ReminderScreen({ id }: { id: string }) {
                 <span className="text-error">That time has passed. Choose another.</span>
               )}
             </p>
-            <Button variant="primary" block className="mt-2 min-h-12" disabled={!settings.demoProfile || !opt || opt.elapsed} onClick={confirm}>
-              {!settings.demoProfile ? 'WhatsApp setup pending' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
+            {!settings.demoProfile && settings.channels.inApp && s.status==='active' && <Button block disabled={sendingBusy||!opt||opt.elapsed||d.scope==='default'} onClick={async()=>{
+              setSendingBusy(true)
+              try{if(await updateService(s.id,{leadDays:d.lead,sendTime:d.sendTime,language:d.language,whatsapp:false},'In-app reminder only')){toast('In-app reminder saved');back()}}
+              finally{setSendingBusy(false)}
+            }}>Save in-app only</Button>}
+            <Button variant="primary" block className="mt-2 min-h-12" disabled={sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
+              {!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Verify in Settings' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
             </Button>
           </div>
         </div>
       )}
 
       <WhatsAppSetup
-        open={setup}
+        open={setup && settings.demoProfile}
         settings={{ ...settings, language: d.language }}
         onClose={() => setSetup(false)}
         onVerified={(phone) => {

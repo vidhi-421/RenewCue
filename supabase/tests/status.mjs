@@ -4,6 +4,24 @@ import assert from 'node:assert/strict'
 const db=new PGlite()
 await db.exec("create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,phone text,phone_confirmed_at timestamptz);create function auth.uid() returns uuid language sql as $$select null::uuid$$")
 for(const f of ['20261207000100_renewcue_foundation.sql','20261208000100_reminder_engine.sql','20261208000300_whatsapp_status.sql']) await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'))
+await db.exec(fs.readFileSync('supabase/migrations/20261218000100_optional_whatsapp.sql','utf8'))
+const uid='11111111-1111-4111-8111-111111111111'
+await db.exec(`insert into auth.users values ('${uid}','15555550123',now());
+insert into profiles(user_id,full_name,timezone) values ('${uid}','Fixture','UTC');
+insert into user_preferences(user_id,language,lead_days) values ('${uid}','english',1) on conflict do nothing;
+insert into phone_verifications(user_id,phone_e164,verified_at,consented_at) values ('${uid}','+15555550123',now(),now());
+insert into subscriptions(user_id,name,plan,currency,amount,frequency,status,source,send_time,whatsapp_enabled) values ('${uid}','Test','paid','INR',100,'monthly','active','{"kind":"manual","payment":"recurring"}','09:00',true);
+update subscriptions set amount=120;
+select renewcue_private.tick();select renewcue_private.tick();`)
+assert.equal((await db.query("select count(*)::int n from reminder_jobs where reason='price'")).rows[0].n,1)
+const claim=async recipient=>(await db.query("select claim_kapso($1) as j",[recipient])).rows[0].j
+assert.equal(await claim(null),null)
+await db.exec('update renewcue_private.send_allowance set remaining=1')
+assert.equal(await claim('+15555550124'),null)
+assert.equal((await claim('+15555550123')).reason,'price')
+assert.equal(await claim(null),null)
+await db.exec("update phone_verifications set consented_at=null")
+assert.equal((await db.query("select whatsapp_enabled from subscriptions")).rows[0].whatsapp_enabled,false)
 await db.exec("select whatsapp_status('fixture','read',now());select whatsapp_status('fixture','sent',now());select whatsapp_status('fixture','read',now())")
 assert.equal((await db.query('select count(*)::int n from renewcue_private.whatsapp_events')).rows[0].n,2)
 await db.exec('set role authenticated')

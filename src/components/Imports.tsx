@@ -108,7 +108,7 @@ export function Imports() {
     for (const m of items) {
       const provider = !ocr && verifiedProvider(m);
       if (!ocr && m.domain !== undefined) {
-        if (!provider) continue;
+        if (!provider || /\b(?:refund(?:ed)?|failed|declined|one[- ]time (?:purchase|payment)|promo code|special offer|coupon)\b/i.test(m.text)) continue;
         if (cancellationNotice(m)) {
           if (m.received && Math.abs(Date.now()-m.received)<30*86400000)
             setCancellations(prev => prev.some(x=>x.id===m.id) ? prev : [...prev,m]);

@@ -120,7 +120,7 @@ export function PhonePreferences() {
         <>
           <p>
             {maskPhone(settings.phone)} · Receive subscription names and dates for renewals, trials,
-            cancellation deadlines and price increases. Reply STOP or opt out here.
+            and cancellation deadlines. Reply STOP or opt out here.
           </p>
           <button
             className="text-primary"

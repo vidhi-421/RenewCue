@@ -3,7 +3,7 @@ import {approvedKapsoTemplates,sendKapsoTemplate} from '../functions/_shared/kap
 let sent
 globalThis.fetch=async(url,options)=>{
  sent={url,options}
- return Response.json({data:['renewal','cutoff','trial','price'].map(reason=>({name:reason+'_reminder',language:'en',status:'APPROVED',category:'UTILITY',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
+ return Response.json({data:['renewal','cutoff','trial'].map(reason=>({name:reason+'_reminder',language:'en',status:'APPROVED',category:'UTILITY',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
 }
 const templates=await approvedKapsoTemplates('fixture','4715839978660791')
 assert.equal(templates.renewal_hinglish.code,'en')

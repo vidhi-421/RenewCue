@@ -27,20 +27,20 @@ for(mode of [0,429,200]){
 }
 console.log('PASS mock worker authentication, disabled mode, timeout, rate limit and acceptance')
 
-Object.assign(config,{WHATSAPP_PROVIDER:'kapso',KAPSO_API_KEY:'fixture',KAPSO_PRODUCTION_WABA_ID:'12345',KAPSO_PRODUCTION_PHONE_NUMBER_ID:'12345678',KAPSO_WEBHOOK_SECRET:'fixture',KAPSO_CONTROLLED_TEST:'true',KAPSO_TEST_RECIPIENT:'+12025550100',SUPABASE_URL:'https://fixture.invalid'})
+Object.assign(config,{WHATSAPP_PROVIDER:'kapso',KAPSO_API_KEY:'fixture',KAPSO_PRODUCTION_WABA_ID:'12345',KAPSO_PRODUCTION_PHONE_NUMBER_ID:'12345678',KAPSO_WEBHOOK_SECRET:'fixture',KAPSO_PRODUCTION_APPROVED:'false',KAPSO_CONTROLLED_TEST:'true',KAPSO_TEST_RECIPIENT:'+12025550100',SUPABASE_URL:'https://fixture.invalid'})
 assert.equal(await run(config.WORKER_TOKEN),503)
 config.KAPSO_BILLING_VERIFIED='true'
 let deliveries=0
 globalThis.fetch=async(url,options)=>{
- if(url.includes('message_templates'))return Response.json({data:['renewal','cutoff','trial','price'].map(k=>({name:k+'_reminder',category:'UTILITY',status:'APPROVED',language:'en',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
+ if(url.includes('message_templates'))return Response.json({data:['renewal','cutoff','trial'].map(k=>({name:k+'_reminder',category:'UTILITY',status:'APPROVED',language:'en',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
  const body=JSON.parse(options.body)
  if(url.endsWith('claim_kapso')){
    assert.equal(body.recipient,config.KAPSO_TEST_RECIPIENT)
-   return Response.json({lease:'fixture',phone:body.recipient,reason:'price',name:'Fixture',lang:'english',day:'2030-01-01',tz:'UTC'})
+   return Response.json({lease:'fixture',phone:body.recipient,reason:'renewal',name:'Fixture',lang:'english',day:'2030-01-01',tz:'UTC'})
  }
  if(url.endsWith('/messages')){
    deliveries++
-   assert.equal(body.template.name,'price_reminder')
+   assert.equal(body.template.name,'renewal_reminder')
    assert.equal(body.to,'12025550100')
    return Response.json({messages:[{id:'queued'}]})
  }
@@ -49,4 +49,4 @@ globalThis.fetch=async(url,options)=>{
 }
 assert.equal(await run(config.WORKER_TOKEN),204)
 assert.equal(deliveries,1)
-console.log('PASS mock Kapso worker gating, recipient and price template')
+console.log('PASS mock Kapso worker gating, recipient and renewal template')

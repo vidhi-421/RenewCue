@@ -1,4 +1,4 @@
-import { approvedKapsoTemplates, sendKapsoTemplate } from '../_shared/kapso.mjs'
+import { approvedKapsoTemplates, sendKapsoTemplate, kapsoRequest } from '../_shared/kapso.mjs'
 import { sendTemplate } from '../_shared/whatsapp.mjs'
 const env = key => Deno.env.get(key)
 async function rpc(name, args = {}) {
@@ -16,9 +16,23 @@ Deno.serve(async request => {
   const status = code => new Response(null, {status: code})
   if (request.method !== 'POST' || !secret || secret.length < 32 ||
       request.headers.get('x-worker-token') !== secret) return status(403)
-  if (env('WHATSAPP_ENABLED') !== 'true') return status(204)
   const kapso=env('WHATSAPP_PROVIDER')==='kapso'
+  // Worker-only read-only diagnostics. Never claim a job on this path.
+  if (request.headers.has('x-template-check')) {
+    if (!kapso || env('WHATSAPP_ENABLED') !== 'false') return status(403)
+    try {
+      const key=env('KAPSO_API_KEY'), waba=env('KAPSO_PRODUCTION_WABA_ID')
+      const response=await kapsoRequest(key,waba+'/message_templates?limit=100')
+      if (!response.ok) return Response.json({providerStatus:response.status})
+      const {data}=await response.json()
+      return Response.json(data.filter(t=>['renewal_reminder','cutoff_reminder','trial_reminder'].includes(t.name))
+        .map(({name,status,category,language,components})=>({name,status,category,language,
+          body:components?.find(c=>c.type==='BODY')?.text})),{headers:{'Cache-Control':'no-store'}})
+    } catch { return status(503) }
+  }
+  if (env('WHATSAPP_ENABLED') !== 'true') return status(204)
   const production=env('KAPSO_PRODUCTION_APPROVED')==='true' && env('KAPSO_CONTROLLED_TEST')==='false'
+  if(kapso && !production && env('KAPSO_PRODUCTION_APPROVED')!=='false')return status(503)
   if(kapso && (env('KAPSO_BILLING_VERIFIED')!=='true'||!/^\d{5,25}$/.test(env('KAPSO_PRODUCTION_PHONE_NUMBER_ID')??'')||!env('KAPSO_WEBHOOK_SECRET')||(!production&&(env('KAPSO_CONTROLLED_TEST')!=='true'||!/^\+[1-9]\d{7,14}$/.test(env('KAPSO_TEST_RECIPIENT')??'')))))return status(503)
   const version = env('GRAPH_VERSION'), sender = env('META_PHONE_NUMBER_ID')
   const access = env('META_ACCESS_TOKEN')

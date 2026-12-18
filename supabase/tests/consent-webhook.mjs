@@ -41,14 +41,19 @@ try {
     return new Response(null,{status:204})
   }
   try {
-    for(const status of ['read','sent','read']){
+    for(const kapso of [false,true]){
+    if(kapso) Object.assign(env,{WHATSAPP_PROVIDER:'kapso',KAPSO_WEBHOOK_SECRET:'fixture',KAPSO_PRODUCTION_WABA_ID:'fixture',KAPSO_PRODUCTION_PHONE_NUMBER_ID:'sender'})
+    for(const status of ['sent','failed','delivered','read','sent','read']){
       const body=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'fixture',changes:[{value:{metadata:{phone_number_id:'sender'},statuses:[{id:'fixture-id',status,timestamp:'1700000000'}]}}]}]})
       const signature='sha256='+createHmac('sha256','fixture').update(body).digest('hex')
-      const response=await handler(new Request('https://invalid.example/',{method:'POST',body,headers:{'x-hub-signature-256':signature}}))
+      const headers=kapso?{'x-webhook-signature':signature.slice(7)}:{'x-hub-signature-256':signature}
+      const response=await handler(new Request('https://invalid.example/',{method:'POST',body,headers}))
       assert.equal(response.status,200)
+      assert.equal(await one(`select count(*)::int from renewcue_private.whatsapp_events where status='${status}'`),1)
+    }
     }
   } finally {globalThis.fetch=original}
-  assert.equal(await one('select count(*)::int from renewcue_private.whatsapp_events'),2)
+  assert.equal(await one('select count(*)::int from renewcue_private.whatsapp_events'),4)
   await db.exec("update reminder_jobs set provider_id='fixture-id'")
   assert.equal(await one('select delivery_status from reminder_jobs'),'read')
   console.log('PASS local consent, opt-out, signed fixture replay and out-of-order status persistence. No provider calls.')

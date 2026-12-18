@@ -14,41 +14,6 @@ end $$;
 create trigger sync_channel after insert or update of verified_at,consented_at on public.phone_verifications
 for each row execute function renewcue_private.sync_channel();
 
-alter table public.reminder_jobs drop constraint reminder_jobs_reason_check,
- add constraint reminder_jobs_reason_check check(reason in ('trial','renewal','cutoff','price'));
-create table renewcue_private.price_alert (
- id uuid primary key references public.subscriptions(id) on delete cascade,
- due timestamptz not null, amount numeric not null
-);
-create function renewcue_private.price_alert_changed() returns trigger language plpgsql security definer set search_path='' as $$
-begin
- delete from renewcue_private.price_alert where id=new.id;
- if new.amount>old.amount and new.whatsapp_enabled and old.whatsapp_enabled
- and new.status='active' and old.status='active' and new.plan='paid' and old.plan='paid'
- and new.currency=old.currency and new.name=old.name and new.frequency=old.frequency
- and new.source->>'payment'='recurring' and old.source->>'payment'='recurring'
- and new.source->'customInterval' is not distinct from old.source->'customInterval'
- and exists(select from public.phone_verifications v where v.user_id=new.user_id and v.consented_at is not null and v.verified_at is not null)
- then insert into renewcue_private.price_alert values(new.id,now(),new.amount); end if;
- return new;
-end $$;
-create trigger price_alert_changed after update on public.subscriptions for each row
- when (new.amount is distinct from old.amount or new.status is distinct from old.status or new.whatsapp_enabled is distinct from old.whatsapp_enabled or new.frequency is distinct from old.frequency or new.currency is distinct from old.currency or new.plan is distinct from old.plan or new.name is distinct from old.name or new.source->'customInterval' is distinct from old.source->'customInterval' or new.source->>'payment' is distinct from old.source->>'payment')
- execute function renewcue_private.price_alert_changed();
-
-alter view renewcue_private.plan rename to dated_plan;
-create view renewcue_private.plan as
- select * from renewcue_private.dated_plan
- union all
- select s.id,s.user_id,s.name,s.amount,s.currency,s.send_time,'english',1,
- 'price',(a.due at time zone u.timezone)::date,null::time,u.timezone,'whatsapp',v.phone_e164,
- a.due+interval '24 hours',a.due
- from renewcue_private.price_alert a join public.subscriptions s on s.id=a.id
- join public.profiles u using(user_id) join public.user_preferences p using(user_id)
- join public.phone_verifications v using(user_id)
- where s.status='active' and s.whatsapp_enabled and p.whatsapp_enabled and v.verified_at is not null
- and v.consented_at is not null and s.amount=a.amount and a.due+interval '24 hours'>now();
-
 -- Outbound allowance is zero until explicitly funded in message units by the operator.
 create table renewcue_private.send_allowance(singleton boolean primary key check(singleton),remaining integer not null check(remaining>=0));
 insert into renewcue_private.send_allowance values(true,0);

@@ -16,11 +16,26 @@ select renewcue_private.tick();select renewcue_private.tick();`)
 assert.equal((await db.query("select count(*)::int n from reminder_jobs where reason='renewal' and channel='whatsapp'")).rows[0].n,1)
 const claim=async recipient=>(await db.query("select claim_kapso($1) as j",[recipient])).rows[0].j
 assert.equal(await claim(null),null)
-await db.exec('update renewcue_private.send_allowance set remaining=1')
+await assert.rejects(db.exec('update renewcue_private.send_allowance set remaining=1'))
+await db.exec(`update renewcue_private.send_allowance set owner_id='${uid}',phone='+15555550123',remaining=1;
+ create or replace function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+ set role authenticated; set test.uid='22222222-2222-4222-8222-222222222222'`)
+await assert.rejects(db.exec('select whatsapp_consent(true)'),/Recipient not authorized/)
+await db.exec(`set test.uid='${uid}'; select whatsapp_consent(true); reset test.uid; reset role`)
+await assert.rejects(db.exec('update renewcue_private.send_allowance set remaining=2'))
+assert.equal(await claim(null),null)
 assert.equal(await claim('+15555550124'),null)
 assert.equal((await claim('+15555550123')).reason,'renewal')
-assert.equal(await claim(null),null)
-await db.exec("update phone_verifications set consented_at=null")
+for (const [reason,field] of [['trial','trial_end'],['cutoff','cutoff']]){
+  await db.exec(`update subscriptions set plan='trial',${field}_date=current_date+1,${field}_timezone='UTC';
+    select renewcue_private.tick();select renewcue_private.tick()`)
+  assert.equal(await claim('+15555550123'),null)
+  await db.exec('update renewcue_private.send_allowance set remaining=1')
+  assert.equal((await claim('+15555550123')).reason,reason)
+}
+assert.equal((await db.query("select count(*)::int n from reminder_jobs where channel='whatsapp'")).rows[0].n,3)
+await db.exec("update renewcue_private.send_allowance set remaining=1; update phone_verifications set consented_at=null")
+assert.equal((await db.query("select remaining from renewcue_private.send_allowance")).rows[0].remaining,0)
 assert.equal((await db.query("select whatsapp_enabled from subscriptions")).rows[0].whatsapp_enabled,false)
 await db.exec("select whatsapp_status('fixture','read',now());select whatsapp_status('fixture','sent',now());select whatsapp_status('fixture','read',now())")
 assert.equal((await db.query('select count(*)::int n from renewcue_private.whatsapp_events')).rows[0].n,2)

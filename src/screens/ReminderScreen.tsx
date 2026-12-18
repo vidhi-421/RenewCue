@@ -8,7 +8,6 @@ import { CueMark } from '../components/brand'
 import { MessagePreview } from '../components/MessagePreview'
 import { Button, Choice, Notice, Segmented, Select, cx } from '../components/ui'
 import { IconArrowLeft, IconPause, IconPlay } from '../components/icons'
-import { WhatsAppSetup } from './WhatsAppSetup'
 import { maskPhone } from '../lib/reminders'
 
 type Draft = { lead: LeadDays; language: Language; sendTime: string; scope: 'service' | 'default' }
@@ -18,10 +17,9 @@ const drafts = new Map<string, Draft>()
 const TIMES = ['08:00', '09:00', '12:00', '18:00', '20:00']
 
 export function ReminderScreen({ id }: { id: string }) {
-  const { services, settings, navigate, saveReminder, updateSettings, updateService, toast } = useStore()
+  const { services, settings, navigate, updateService, toast } = useStore()
   const s = services.find((x) => x.id === id)
   const [saved, setSaved] = useState(false)
-  const [setup, setSetup] = useState(false)
   const announce = useRef<HTMLDivElement>(null)
 
   const initial = (): Draft => {
@@ -53,7 +51,7 @@ export function ReminderScreen({ id }: { id: string }) {
     if (!opt || opt.elapsed) return
     if (!settings.phone?.verified || !settings.channels.whatsapp) {
       if(!settings.demoProfile){ navigate({name:'settings'});return }
-      setSetup(true)
+      // Demo accounts cannot request delivery.
       return
     }
     if(!settings.demoProfile){
@@ -62,18 +60,6 @@ export function ReminderScreen({ id }: { id: string }) {
       try{if(await updateService(s.id,{whatsapp:true,leadDays:d.lead,sendTime:d.sendTime,language:d.language,status:'active'},'WhatsApp reminder requested'))setSaved(true);else toast('Could not save reminder.','neutral')}finally{setSendingBusy(false)}
       return
     }
-    doSave()
-  }
-  const doSave = () => {
-    saveReminder(
-      s.id,
-      { leadDays: d.lead, language: d.language, sendTime: d.sendTime, scope: d.scope },
-      `WhatsApp reminder confirmed · ${opt!.short} · ${d.language === 'hinglish' ? 'Hinglish' : 'English'}${d.scope === 'default' ? ' · set as default' : ''}`,
-    )
-    if (s.status === 'paused') updateService(s.id, { status: 'active' })
-    setSaved(true)
-    window.scrollTo({ top: 0 })
-    setTimeout(() => announce.current?.focus(), 50)
   }
 
   const back = () => navigate({ name: 'detail', id: s.id })
@@ -216,7 +202,7 @@ export function ReminderScreen({ id }: { id: string }) {
             <p className="mt-2 text-support text-muted">
               {waReady
                 ? `${settings.demoProfile ? 'Demo profile · pre-verified number ' : 'Sends to '}${maskPhone(settings.phone)}`
-                : 'WhatsApp isn’t set up yet. You’ll verify your number when you confirm.'}
+                : 'WhatsApp is limited to the authorized test account.'}
             </p>
           </div>
 
@@ -271,26 +257,14 @@ export function ReminderScreen({ id }: { id: string }) {
               try{if(await updateService(s.id,{leadDays:d.lead,sendTime:d.sendTime,language:d.language,whatsapp:false},'In-app reminder only')){toast('In-app reminder saved');back()}}
               finally{setSendingBusy(false)}
             }}>Save in-app only</Button>}
-            <Button variant="primary" block className="mt-2 min-h-12" disabled={import.meta.env.VITE_WHATSAPP_READY!=="true" || sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
-              {import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp disabled':!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Verify in Settings' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
+            <Button variant="primary" block className="mt-2 min-h-12" disabled={settings.demoProfile || import.meta.env.VITE_WHATSAPP_READY!=="true" || sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
+              {import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp disabled':!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Open Settings' : 'Test account only'}
             </Button>
           </div>
         </div>
       )}
 
-      <WhatsAppSetup
-        open={setup && settings.demoProfile}
-        settings={{ ...settings, language: d.language }}
-        onClose={() => setSetup(false)}
-        onVerified={(phone) => {
-          updateSettings({ phone: { ...phone, verified: true }, channels: { ...settings.channels, whatsapp: true } })
-          toast(`WhatsApp verified · ${maskPhone(phone)}`)
-        }}
-        onDone={() => {
-          setSetup(false)
-          doSave()
-        }}
-      />
+
     </div>
   )
 }

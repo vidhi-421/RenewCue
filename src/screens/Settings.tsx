@@ -8,11 +8,9 @@ import { leadLabel, messageFor, reminderFor } from '../lib/reminders'
 import type { Language, LeadDays, Settings } from '../lib/types'
 import { MessagePreview } from '../components/MessagePreview'
 import { Button, Choice, Dialog, Field, Input, Notice, PageHeader, Segmented, Select, Switch, cx } from '../components/ui'
-import { IconBell, IconLogout, IconMail, IconMessage, IconShield, IconTrash } from '../components/icons'
+import { IconBell, IconLogout, IconMail, IconShield, IconTrash } from '../components/icons'
 import { PrototypeLinks } from '../components/Nav'
 import {phoneConsent} from '../lib/phone'
-import { WhatsAppSetup } from './WhatsAppSetup'
-import { maskPhone } from '../lib/reminders'
 
 type Prefs = Pick<Settings, 'name' | 'timezone' | 'language' | 'defaultLead'>
 
@@ -36,7 +34,6 @@ export function SettingsScreen({ section }: { section?: string }) {
   const saved: Prefs = { name: settings.name, timezone: settings.timezone, language: settings.language, defaultLead: settings.defaultLead }
   const [p, setP] = useState<Prefs>(saved)
   const [nameError, setNameError] = useState<string | null>(null)
-  const [waSetup, setWaSetup] = useState(false)
 
 
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -113,11 +110,7 @@ export function SettingsScreen({ section }: { section?: string }) {
       })()
       return
     }
-    if (k === 'whatsapp' && v && !settings.phone?.verified) {
-      if(!settings.demoProfile){toast('WhatsApp verification is not enabled yet.', 'neutral');return}
-      setWaSetup(true)
-      return
-    }
+    if (k === 'whatsapp' && v) return
     if (k === 'whatsapp' && !v) {
       if (!settings.demoProfile) { void phoneConsent(false).then(() => turnOffWhatsApp()).catch(() => toast('Could not save opt-out. Please retry.', 'neutral')); return }
       turnOffWhatsApp()
@@ -214,38 +207,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               onChange={v=>setChannel('inApp',v)} label="In-app reminders"
               description={savingChannel ? 'Saving…' : 'See renewal, trial and cancellation alerts in Reminders.'} />}
             <div>
-              {!settings.demoProfile?<PhonePreferences/>:import.meta.env.VITE_WHATSAPP_READY!=="true"?<p className="py-3">WhatsApp · Disabled</p>:<Switch
-                checked={waOn}
-                onChange={(v) => setChannel('whatsapp', v)}
-                label={<span className="inline-flex items-center gap-2"><IconMessage size={18} className="text-muted" />WhatsApp</span>}
-                description={
-                  settings.phone?.verified ? (
-                    <span className="tabular-nums">
-                      {maskPhone(settings.phone)} · {settings.demoProfile ? 'demo profile, pre-verified' : 'verified'}{!settings.channels.whatsapp && ' · off'}
-                    </span>
-                  ) : (
-                    settings.demoProfile ? 'Off. Set up with your mobile number and a code.' : 'Off. WhatsApp verification is pending activation.'
-                  )
-                }
-              />}
-              {settings.demoProfile && settings.phone?.verified && (
-                <div className="-mt-1 flex gap-4 pb-3">
-                  <Button variant="link" size="sm" onClick={() => setWaSetup(true)}>
-                    Change number
-                  </Button>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="text-muted"
-                    onClick={() => {
-                      turnOffWhatsApp(true)
-                      toast('Number removed. WhatsApp reminders are cleared; email and in-app are unchanged.')
-                    }}
-                  >
-                    Remove number
-                  </Button>
-                </div>
-              )}
+              {!settings.demoProfile ? <PhonePreferences/> : <p className="py-3">WhatsApp · Disabled in demo</p>}
             </div>
           </div>
         </div>
@@ -332,16 +294,6 @@ export function SettingsScreen({ section }: { section?: string }) {
         </div>
       </div>
       {dirty && <div className="h-20" />}
-
-      <WhatsAppSetup
-        open={waSetup && settings.demoProfile}
-        settings={{ ...settings, ...p }}
-        onClose={() => setWaSetup(false)}
-        onVerified={(phone) => {
-          updateSettings({ phone: { ...phone, verified: true }, channels: { ...settings.channels, whatsapp: true } })
-          toast(`WhatsApp verified · ${maskPhone(phone)}`)
-        }}
-      />
 
       <Dialog
         open={deleteOpen}

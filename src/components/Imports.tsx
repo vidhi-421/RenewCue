@@ -27,11 +27,14 @@ async function mail(action: string, fields = {}) {
   return data;
 }
 export function Imports() {
-  const { settings, services, upsertService } = useStore();
+  const { settings, services, upsertService, goSignIn } = useStore();
   const [rows, set] = useState<Draft[]>([]);
   const [msg, say] = useState("");
   const [busy, lock] = useState(false);
-  const [connected, connect] = useState(false);
+  const [connected, connect] = useState<boolean | null>(null);
+  const [checking, check] = useState(!settings.demoProfile);
+  const [manual, scanned] = useState("");
+  const [queueKnown, known] = useState(false);
   const [background, enable] = useState(false);
   const [available, setAvailable] = useState(false);
   const [prices, setPrices] = useState<Evidence[]>([]);
@@ -52,20 +55,26 @@ export function Imports() {
       lock(false);
     }
   }
+  async function refresh() {
+    check(true);
+    let received = false;
+    try {
+      const d = await mail("status");
+      if (!alive.current || typeof d.connected !== "boolean") throw Error();
+      connect(d.connected);
+      received = true;
+      setAvailable(!!d.backgroundAvailable);
+      if (d.connected && d.backgroundAvailable) showQueue(await mail("queue"));
+      else clearMail();
+    } catch {
+      if (!received) connect(null);
+      known(false);
+      say("Could not check Gmail. Retry to refresh the connection and scan status.");
+    } finally { check(false); }
+  }
   useEffect(() => {
     alive.current = true;
-    if (!settings.demoProfile)
-      mail("status")
-        .then(async (d) => {
-          if (!alive.current) return;
-          connect(d.connected);
-          setAvailable(!!d.backgroundAvailable);
-          if (d.connected && d.backgroundAvailable) {
-            const queue = await mail("queue");
-            if (alive.current) showQueue(queue);
-          }
-        })
-        .catch(() => say("Gmail backend unavailable. Screenshot review still works."));
+    if (!settings.demoProfile) void refresh();
     function receive(e: MessageEvent) {
       if (
         !popup.current ||
@@ -77,8 +86,7 @@ export function Imports() {
       popup.current = null;
       void run(async () => {
         await mail("finish", { code: e.data.code, state: e.data.state });
-        connect(true);
-        say("Gmail connected.");
+        await refresh();
       });
     }
     window.addEventListener("message", receive);
@@ -88,9 +96,10 @@ export function Imports() {
     };
   }, []);
   function showQueue(queue: {enabled:boolean;failed?:boolean;scannedAt?:string;messages:Evidence[]}) {
+    known(true);
     enable(queue.enabled);
-    note(!queue.enabled ? "" : queue.failed ? "Last scan failed. Check your Gmail connection." :
-      queue.scannedAt ? "Last scan: " + new Date(queue.scannedAt).toLocaleString() : "First scan pending.");
+    note(!queue.enabled ? "" : (queue.failed ? "Latest scan failed. Check your connection. " : "") +
+      (queue.scannedAt ? "Last completed background scan · " + new Date(queue.scannedAt).toLocaleString() : "No completed background scan yet."));
     if (queue.messages.length) review(queue.messages);
   }
   function clearMail() {
@@ -98,6 +107,7 @@ export function Imports() {
     setRenewals([]);
     setCancellations([]);
     next("");
+    scanned("");
     note("");
     enable(false);
     set(prev => prev.filter(x => x.key.startsWith("ocr:")));
@@ -107,7 +117,7 @@ export function Imports() {
     const changes: Evidence[] = [];
     for (const m of items) {
       const provider = !ocr && verifiedProvider(m);
-      if (!ocr && m.domain !== undefined) {
+      if (!ocr) {
         if (!provider || /\b(?:refund(?:ed)?|failed|declined|one[- ]time (?:purchase|payment)|promo code|special offer|coupon)\b/i.test(m.text)) continue;
         if (cancellationNotice(m)) {
           if (m.received && Math.abs(Date.now()-m.received)<30*86400000)
@@ -190,7 +200,7 @@ export function Imports() {
       return [...byService.values()];
     });
     set((prev) => [...prev, ...found.filter(x=>!prev.some(y=>y.key===x.key))]);
-    say(found.length + " new subscription candidates. Verify details against the source before saving.");
+    if (ocr || found.length) say(found.length + " new subscription candidates. Verify details against the source before saving.");
   }
   async function save() {
     const seen = new Set(services.map((s) => norm(s.name)));
@@ -248,13 +258,16 @@ export function Imports() {
   return (
     <fieldset
       disabled={busy}
-      className="grid gap-3 text-sm [&_button]:text-primary [&_button]:font-semibold [&_input]:min-w-0 [&_input]:border [&_input]:rounded-md [&_input]:p-2"
+      className="rc-imports grid min-w-0 gap-3 text-sm [&_button]:font-semibold [&_input]:min-w-0 [&_input]:border [&_input]:rounded-md [&_input]:p-2"
     >
-      {!settings.demoProfile && (
-        <div className="flex flex-wrap gap-4">
-          {connected ? (
+        <section className="rc-channel" aria-label="Gmail">
+          <header><h3>Gmail</h3><span role="status">{settings.demoProfile ? "Guest mode" : checking ? "Checking…" : connected === null ? "Unavailable" : connected ? "Connected" : "Not connected"}</span></header>
+          {settings.demoProfile ? <><p>Connect Gmail to review subscription emails privately. Guest mode has no mailbox access.</p><button onClick={goSignIn}>Sign in to connect Gmail</button></> :
+          checking ? <p>Checking your mailbox connection…</p> : connected ? (
             <>
-              {available && <label><input type="checkbox" checked={background}
+              <p>Read-only access · Mailbox address private</p>
+              <p>Hourly scanning · {!available ? "Unavailable" : !queueKnown ? "Status unavailable" : background ? "On" : "Off"}</p>
+              {available && queueKnown && <label><input type="checkbox" checked={background}
                 onChange={e=>{
                   const enabled=e.target.checked;
                   void run(async()=>{
@@ -263,12 +276,16 @@ export function Imports() {
                     showQueue(result);
                   });
                 }} /> Scan new Gmail messages hourly, even when RenewCue is closed. Keep up to 50 encrypted review excerpts for 30 days. Turn off to clear them.</label>}
-              {scanNote && <span>{scanNote}</span>}
+              {queueKnown && scanNote && <p role="status">{scanNote}</p>}
+              {manual && <p>{manual}</p>}
+              <p>{rows.filter(r=>r.key.startsWith("gmail:")).length} subscription candidates awaiting review</p>
+              <div className="flex flex-wrap gap-2">
               <button
                 onClick={() =>
                   run(async () => {
                     const d = await mail("scan", { page });
                     review(d.messages);
+                    scanned("Manual scan · " + new Date().toLocaleString() + " · " + d.messages.length + " emails returned on this page");
                     next(d.page || "");
                   })
                 }
@@ -278,16 +295,23 @@ export function Imports() {
               <button
                 onClick={() =>
                   run(async () => {
-                    await mail("disconnect");
+                    if (!window.confirm("Disconnect Gmail and clear pending Gmail excerpts? Saved subscriptions will stay.")) return;
+                    const result = await mail("disconnect");
+                    if(result.connected !== false) throw Error();
                     connect(false);
                     clearMail();
+                    say("Gmail disconnected. Background scanning stopped.");
                   })
                 }
               >
                 Disconnect Gmail
               </button>
+              <button onClick={()=>run(refresh)}>Refresh status</button>
+              </div>
             </>
-          ) : (
+          ) : connected === null ? <button onClick={()=>run(refresh)}>Retry</button> : (
+            <>
+            <p>Find subscriptions in read-only email. Review each suggestion before saving.</p>
             <button
               onClick={() => {
                 popup.current = window.open("about:blank", "_blank");
@@ -300,9 +324,11 @@ export function Imports() {
             >
               Connect Gmail
             </button>
+            </>
           )}
-        </div>
-      )}
+
+        </section>
+      <p role="status">{busy ? "Working…" : msg}</p>
       <label>
         Scan AutoPay screenshots locally (up to 5 images, 8 MB each)
         <input
@@ -343,7 +369,6 @@ export function Imports() {
           }}
         />
       </label>
-      <p role="status">{busy ? "Working…" : msg}</p>
       {renewals.map(m=>{
         const proposal=proposedRenewal(m,services);
         if(!proposal) return null;
@@ -355,6 +380,7 @@ export function Imports() {
             const nextCharge={date,time:service.nextCharge?.time ?? null,tz:service.nextCharge?.tz ?? settings.timezone};
             if(await upsertService({...service,nextCharge,history:[{id:"gmail:"+m.id,at:TODAY,text:"Confirmed next billing date: "+date},...service.history]}))
               setRenewals(prev=>prev.filter(x=>x.id!==m.id));
+            else say("Could not save the renewal date. Check your subscription and retry.");
           })}>I verified this new billing date</button>
           <button onClick={()=>setRenewals(prev=>prev.filter(x=>x.id!==m.id))}>Dismiss</button>
         </div>;
@@ -370,6 +396,7 @@ export function Imports() {
           <button onClick={()=>run(async()=>{
             if(await upsertService({...service,status:"cancelled",history:[{id:"gmail:"+m.id,at:TODAY,text:"Cancellation confirmed from Gmail"},...service.history]}))
               setCancellations(prev=>prev.filter(x=>x.id!==m.id));
+            else say("Could not save the cancellation. Check your subscription and retry.");
           })}>I verified cancellation. Mark cancelled in RenewCue</button>
           <button onClick={()=>setCancellations(prev=>prev.filter(x=>x.id!==m.id))}>Dismiss</button>
         </div>;

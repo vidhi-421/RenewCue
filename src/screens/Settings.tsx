@@ -4,9 +4,8 @@ import {getSupabase} from '../lib/supabase'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { TIMEZONES, tzAbbr } from '../lib/dates'
-import { leadLabel, messageFor, reminderFor } from '../lib/reminders'
+import { leadLabel, reminderFor } from '../lib/reminders'
 import type { Language, LeadDays, Settings } from '../lib/types'
-import { MessagePreview } from '../components/MessagePreview'
 import { Button, Choice, Dialog, Field, Input, Notice, PageHeader, Segmented, Select, Switch, cx } from '../components/ui'
 import { IconBell, IconLogout, IconMail, IconShield, IconTrash } from '../components/icons'
 import { PrototypeLinks } from '../components/Nav'
@@ -57,7 +56,6 @@ export function SettingsScreen({ section }: { section?: string }) {
   )
   const [previewId, setPreviewId] = useState<string | null>(null)
   const previewItem = candidates.find((c) => c.s.id === previewId) ?? candidates[0]
-  const waOn = settings.channels.whatsapp && !!settings.phone?.verified
 
   const [savingProfile, setSavingProfile] = useState(false)
   const save = async () => {
@@ -207,24 +205,9 @@ export function SettingsScreen({ section }: { section?: string }) {
               onChange={v=>setChannel('inApp',v)} label="In-app reminders"
               description={savingChannel ? 'Saving…' : 'See renewal, trial and cancellation alerts in Reminders.'} />}
             <div>
-              {!settings.demoProfile ? <PhonePreferences/> : <p className="py-3">WhatsApp · Disabled in demo</p>}
+              <PhonePreferences/>
             </div>
           </div>
-        </div>
-        <div className="mt-6">
-          <p className="mb-2 text-support font-medium">Message preview</p>
-        {previewItem && (
-          <div>
-            <MessagePreview
-              text={messageFor(previewItem.s, p.name, p.language)}
-              language={p.language === 'hinglish' ? 'Hinglish' : 'English'}
-              sendLabel={previewItem.r.state === 'scheduled' ? previewItem.r.when : undefined}
-              state={waOn ? 'scheduled' : 'off'}
-              onView={() => navigate({ name: 'detail', id: previewItem.s.id, from: 'settings' })}
-            />
-            {!waOn && <p className="mt-2 text-support text-muted">WhatsApp is off. This is what you’d receive once it’s on.</p>}
-          </div>
-        )}
         </div>
       </Section>
 
@@ -278,7 +261,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               <>
                 {' · '}
                 <span className="text-ink">
-                  {previewItem.s.name} sends {previewItem.r.when}
+                  {previewItem.s.name} · {previewItem.r.when}
                 </span>
               </>
             )}

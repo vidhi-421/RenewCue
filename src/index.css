@@ -279,3 +279,28 @@
 .rc-dashboard input {cursor:text}
 .rc-dashboard :focus-visible {outline:2px solid #6B7280;outline-offset:2px}
 .rc-dashboard button {overflow-wrap:anywhere}
+
+/* Account integrations */
+.rc-channel {
+  display: grid; gap: .8rem; min-width: 0; justify-items: start;
+  padding: clamp(1rem, 3vw, 1.4rem); border: 1px solid #e5e7eb;
+  border-radius: 14px; background: #f9fafb; color: #374151;
+  font: inherit; font-size: .875rem; line-height: 1.55; overflow-wrap: anywhere;
+}
+.rc-channel > header {
+  display:flex; width:100%; gap:.6rem; flex-wrap:wrap; align-items:center;
+  justify-content:space-between;
+}
+.rc-channel > header h3 {color:#111827; font:700 1.125rem/1.4 Poppins,sans-serif}
+.rc-channel > header span {
+  color:white; background:#374151; padding:.25rem .7rem; border-radius:999px; font-size:.8rem;
+}
+.rc-channel :is(button,label,input), .rc-imports :is(input,select,button) {font-family:inherit;accent-color:#374151}
+.rc-channel button, .rc-imports button {
+  max-width:100%; white-space:normal; border:1px solid #d1d5db; padding:.55rem .85rem;
+  border-radius:8px; background:white; color:#111827; font-weight:600; transition:background .15s;
+}
+.rc-channel button:hover:enabled,.rc-imports button:hover:enabled {background:#e5e7eb}
+.rc-channel button:disabled,.rc-imports button:disabled {background:#e5e7eb;color:#374151;cursor:not-allowed}
+.rc-channel :focus-visible,.rc-imports :focus-visible {outline:2px solid #374151;outline-offset:2px}
+.rc-imports > div {min-width:0;overflow-wrap:anywhere}

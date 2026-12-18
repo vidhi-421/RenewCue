@@ -81,10 +81,8 @@ export function ReminderScreen({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <div className="mt-6">
-          <MessagePreview text={messageFor(s, settings.name, d.language)} language={d.language === 'hinglish' ? 'Hinglish' : 'English'} sendLabel={opt.when} />
-        </div>
-        <p className="mt-3 text-center text-support font-medium text-ink">Demo reminder · delivery is simulated and no WhatsApp message will be sent.</p>
+
+        <p className="mt-3 text-center text-support font-medium text-ink">Preference saved · WhatsApp delivery is paused pending billing approval.</p>
         <div className="mt-8 flex flex-col gap-2 sm:flex-row">
           <Button variant="primary" className="sm:flex-1" onClick={back}>
             Back to {s.name}

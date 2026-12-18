@@ -275,6 +275,11 @@ function useStoreValue() {
       setAuthError(expiredLink && event === "INITIAL_SESSION" ? "This email link is invalid or expired. Request another link." : "");
       if (!id) {
         sessionStorage.removeItem("renewcue-recovery");
+        if(event==='INITIAL_SESSION' && !expiredLink){
+          setAccountClock()
+          setState(demoState())
+          return
+        }
         setState(emptyState(expiredLink && event === "INITIAL_SESSION" ? "signin" : "landing"));
         return;
       }
@@ -306,7 +311,7 @@ function useStoreValue() {
           if(user.phone_confirmed_at && user.phone){
             next.settings.phone={country:'',number:user.phone,verified:true}
             const {data:consent}=await getSupabase().from('phone_verifications').select('verified_at,consented_at').eq('user_id',id).maybeSingle()
-            next.settings.channels.whatsapp=!!(preferences?.whatsapp_enabled&&consent?.verified_at&&consent.consented_at)
+            next.settings.channels.whatsapp=import.meta.env.VITE_WHATSAPP_READY==="true" && !!(preferences?.whatsapp_enabled&&consent?.verified_at&&consent.consented_at)
           }
           if (profile?.onboarding_completed) next.services = await readSubscriptions(id);
           if (request !== version.current) return;

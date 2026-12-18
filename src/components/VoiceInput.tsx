@@ -15,6 +15,7 @@ async function voiceFailure(error:unknown){
   return 'Voice request failed. Your text remains available.'
 }
 export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>void;answer?:string}) {
+  const available=import.meta.env.VITE_GNANI_READY==='true'
   const [language, select] = useState('indic-auto')
   const [state, status] = useState('Ready')
   const rec = useRef<MediaRecorder|null>(null)
@@ -47,7 +48,7 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
     window.speechSynthesis.speak(u)
   }
   async function speak(){
-    if(!answer || state==='Preparing speech…' || recording)return
+    if(!available || !answer || state==='Preparing speech…' || recording)return
     stopPlayback()
     const request=playbackRequest.current
     status('Preparing speech…')
@@ -140,6 +141,11 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       timer.current=window.setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},25000)
     }catch{rec.current?.stream.getTracks().forEach(t=>t.stop());if(active.current)status('Microphone unavailable. Sign in or type your question.')}
   }
+  if(!available)return <div className="text-sm" role="status">
+    <p>Gnani is off. Type a question below.</p>
+    {answer && 'speechSynthesis' in window && <button className="mt-2 rounded-lg border bg-white px-3 py-2" onClick={()=>device.current?(stopPlayback(),status('Ready')):deviceVoice()}>{device.current?'Stop device speech':'Read with device voice'}</button>}
+    {state!=='Ready' && <p>Device voice · {state}</p>}
+  </div>
   return <div className="space-y-4 text-sm">
     <label className="flex items-center justify-center gap-2 text-muted">Language <select className="max-w-full rounded-lg border border-purple-100 bg-white px-3 py-2 text-ink" value={language} onChange={e=>select(e.target.value)}>
       <option value="indic-auto">Auto · Hinglish</option><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option></select></label>

@@ -2,15 +2,15 @@ import type { EmailReview, Service, Settings } from "./types";
 
 const IST = "Asia/Kolkata";
 
-/** Riya's demo profile. WhatsApp is pre-verified so the demo can skip setup. */
+/** Riya's demo profile. No external delivery. */
 export const SAMPLE_SETTINGS: Settings = {
   name: "Riya",
   email: "riya.sharma@example.in",
   timezone: IST,
   language: "english",
   defaultLead: 3,
-  channels: { email: true, inApp: true, whatsapp: true },
-  phone: { country: "+91", number: "9876543210", verified: true },
+  channels: { email: true, inApp: true, whatsapp: false },
+  phone: null,
   mailbox: { connected: false, address: "riya.test@gmail.com" },
   demoProfile: true,
 };
@@ -38,6 +38,7 @@ export const SAMPLE_SERVICES: Service[] = [
     currency: "INR",
     amount: [119, 649, 149][i],
     frequency: "monthly",
+    payment: "recurring",
     status: "active",
     trialEnd: null,
     cutoff: null,
@@ -55,6 +56,7 @@ export const SAMPLE_SERVICES: Service[] = [
     amount: 499,
     currency: "INR",
     frequency: "monthly",
+    payment: "recurring",
     trialEnd: null,
     nextCharge: { date: "2026-11-20", time: null, tz: IST },
     cutoff: { date: "2026-11-19", time: "17:00", tz: IST },
@@ -84,6 +86,7 @@ export const SAMPLE_SERVICES: Service[] = [
     amount: 199,
     currency: "INR",
     frequency: "monthly",
+    payment: "recurring",
     trialEnd: null,
     nextCharge: { date: "2026-11-24", time: null, tz: IST },
     cutoff: null,
@@ -95,7 +98,7 @@ export const SAMPLE_SERVICES: Service[] = [
       received: "2026-10-24",
       label: "Film Club payment receipt",
     },
-    whatsapp: true,
+    whatsapp: false,
     history: [
       { id: "h1", at: "2026-10-24", text: "Payment of ₹199 received (from email)" },
       {
@@ -113,6 +116,7 @@ export const SAMPLE_SERVICES: Service[] = [
     amount: 8,
     currency: "USD",
     frequency: "monthly",
+    payment: "recurring",
     trialEnd: null,
     nextCharge: { date: "2026-12-09", time: null, tz: IST },
     cutoff: null,
@@ -150,6 +154,7 @@ export const SAMPLE_SERVICES: Service[] = [
     amount: 130,
     currency: "INR",
     frequency: "monthly",
+    payment: "recurring",
     trialEnd: null,
     nextCharge: null,
     cutoff: null,

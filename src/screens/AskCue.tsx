@@ -63,6 +63,13 @@ export function AskCue() {
 
   const ask = async (q: string, via: Turn['via']) => {
     let text = normalizeCueCommand(q)
+    if(settings.demoProfile){
+      if(!text)return
+      const result=s && (portfolioAnswer(text,services,s,TODAY) ?? (SUGGESTIONS.includes(text)||SUGGESTIONS.includes(q)?cueAnswer(s,text,settings):undefined))
+      setThread(t=>[...t,{q,a:result??{text:'Guest preview supports questions about sample data. Sign in for private actions.',grounded:true},via}])
+      report('')
+      return
+    }
     const {data:identity}=await getSupabase().auth.getUser()
     if(!identity.user || settings.demoProfile){report('Sign in to use CueVoice actions.');return}
     const owner=identity.user.id
@@ -75,7 +82,7 @@ export function AskCue() {
     propose(null)
     report('')
     const direct=!adding && s && portfolioAnswer(text,services,s,TODAY)
-    if(!direct && !settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
+    if(import.meta.env.VITE_GNANI_READY==='true' && !direct && !settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
       try{
         const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
         if(!error && typeof data?.command==='string')text=data.command
@@ -202,7 +209,7 @@ export function AskCue() {
           <div>
             <p className="mb-2 text-caption font-semibold uppercase tracking-[0.08em] text-muted">{thread.length ? 'Ask another' : 'Try asking'}</p>
             <div className="flex flex-wrap gap-2">
-              {["Add my Netflix subscription", ...SUGGESTIONS.slice(0,2)].map((q) => (
+              {[settings.demoProfile?"Show my upcoming payments":"Add my Netflix subscription", ...SUGGESTIONS.slice(0,2)].map((q) => (
                 <button
                   key={q}
                   type="button"

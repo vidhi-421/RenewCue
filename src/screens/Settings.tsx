@@ -214,7 +214,7 @@ export function SettingsScreen({ section }: { section?: string }) {
               onChange={v=>setChannel('inApp',v)} label="In-app reminders"
               description={savingChannel ? 'Saving…' : 'See renewal, trial and cancellation alerts in Reminders.'} />}
             <div>
-              {!settings.demoProfile?<PhonePreferences/>:<Switch
+              {!settings.demoProfile?<PhonePreferences/>:import.meta.env.VITE_WHATSAPP_READY!=="true"?<p className="py-3">WhatsApp · Disabled</p>:<Switch
                 checked={waOn}
                 onChange={(v) => setChannel('whatsapp', v)}
                 label={<span className="inline-flex items-center gap-2"><IconMessage size={18} className="text-muted" />WhatsApp</span>}

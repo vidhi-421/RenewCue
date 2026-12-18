@@ -122,7 +122,7 @@ function DeliveredReminders() {
 }
 
 export function Dashboard() {
-  const { openCue, services, settings, navigate, route, openSheet } = useStore();
+  const { goSignIn, openCue, services, settings, navigate, route, openSheet } = useStore();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("Renewal date");
   const reminders = route.name === "reminders",
@@ -246,6 +246,7 @@ export function Dashboard() {
   const dateLabel = (d: string) => fmtDay(d) + ", " + d.slice(0, 4);
   return (
     <div className="rc-dashboard @container text-sm tabular-nums">
+      {settings.demoProfile && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] py-2 text-xs"><span>Guest preview · Sample data · Changes reset on refresh</span><button className="font-semibold underline" onClick={goSignIn}>Sign in for private data</button></div>}
       <header className="flex items-center gap-4 py-5">
         <h1 className="mr-auto text-2xl tracking-tight sm:text-[28px]">
           {reminders ? "Reminders" : calendar ? "Calendar" : "Dashboard"}
@@ -299,7 +300,7 @@ export function Dashboard() {
               onClick={() => openCue(services[0]?.id ?? "global")}
             >
               <IconMic size={18} />
-              Talk to CueVoice <span aria-hidden>ıɪı</span>
+              Talk to CueVoice · Mic off
             </button>
             {!settings.demoProfile && (
               <button className="text-xs" onClick={() => navigate({ name: "settings" })}>

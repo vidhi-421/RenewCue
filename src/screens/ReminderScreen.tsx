@@ -266,13 +266,13 @@ export function ReminderScreen({ id }: { id: string }) {
                 <span className="text-error">That time has passed. Choose another.</span>
               )}
             </p>
-            {!settings.demoProfile && settings.channels.inApp && s.status==='active' && <Button block disabled={sendingBusy||!opt||opt.elapsed||d.scope==='default'} onClick={async()=>{
+            {settings.channels.inApp && s.status==='active' && <Button block disabled={sendingBusy||!opt||opt.elapsed||d.scope==='default'} onClick={async()=>{
               setSendingBusy(true)
               try{if(await updateService(s.id,{leadDays:d.lead,sendTime:d.sendTime,language:d.language,whatsapp:false},'In-app reminder only')){toast('In-app reminder saved');back()}}
               finally{setSendingBusy(false)}
             }}>Save in-app only</Button>}
-            <Button variant="primary" block className="mt-2 min-h-12" disabled={sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
-              {!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Verify in Settings' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
+            <Button variant="primary" block className="mt-2 min-h-12" disabled={import.meta.env.VITE_WHATSAPP_READY!=="true" || sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
+              {import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp disabled':!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Verify in Settings' : waReady ? 'Confirm demo reminder' : 'Verify WhatsApp and confirm'}
             </Button>
           </div>
         </div>

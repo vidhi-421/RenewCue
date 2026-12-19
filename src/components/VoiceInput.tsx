@@ -56,13 +56,7 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       const target=language==='indic-auto'?spokenLanguage:language
       const hit=cached.current
       if(hit?.answer!==answer || hit.language!==target){
-      let spoken=localizeCue(answer,target).slice(0,600)
-      if(target==='hi-IN'){
-        const translation=await getSupabase().functions.invoke('cuevoice',{body:{action:'translate',text:answer.slice(0,600),language:target}})
-        if(translation.error)throw translation.error
-        if(typeof translation.data?.text!=='string')throw Error('Translation unavailable')
-        spoken=translation.data.text
-      }
+      const spoken=localizeCue(answer,target).slice(0,600)
       if(!active.current || request!==playbackRequest.current)return
       const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'speak',text:spoken,language:target}})
       if(!active.current || request!==playbackRequest.current)return
@@ -139,7 +133,12 @@ export function VoiceInput({onTranscript,answer}:{onTranscript:(text:string)=>vo
       recorder.start()
       status('Listening…')
       timer.current=window.setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},25000)
-    }catch{rec.current?.stream.getTracks().forEach(t=>t.stop());if(active.current)status('Microphone unavailable. Sign in or type your question.')}
+    }catch(error){
+      rec.current?.stream.getTracks().forEach(t=>t.stop())
+      if(active.current)status(error instanceof DOMException && error.name==='NotAllowedError'
+        ? 'Microphone permission denied. Allow access in browser settings or type your question.'
+        : 'Microphone unavailable. Sign in or type your question.')
+    }
   }
   if(!available)return <div className="text-sm" role="status">
     <p>Gnani is off. Type a question below.</p>

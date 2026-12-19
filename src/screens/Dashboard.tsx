@@ -300,7 +300,7 @@ export function Dashboard() {
               onClick={() => openCue(services[0]?.id ?? "global")}
             >
               <IconMic size={18} />
-              Talk to CueVoice · Mic off
+              Talk to CueVoice{import.meta.env.VITE_GNANI_READY==="true" ? "" : " · Mic off"}
             </button>
             {!settings.demoProfile && (
               <button className="text-xs" onClick={() => navigate({ name: "settings" })}>

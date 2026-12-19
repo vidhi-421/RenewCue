@@ -24,7 +24,7 @@ export function PhonePreferences() {
   }
   async function sendTest(){
     if(!ready||busy||!candidate)return;
-    if(!window.confirm("Use the single approved attempt for this due reminder? This cannot be retried automatically."))return;
+    if(!window.confirm("Send one "+types[candidate.reason as keyof typeof types].toLowerCase()+" reminder for "+services.find(s=>s.id===candidate.subscription_id)?.name+" to •••• "+recipient?.digits+"? This uses the only approved attempt. No automatic retry."))return;
     setBusy(true);
     track(candidate.id);
     setNote("Sending the test reminder…");
@@ -41,6 +41,25 @@ export function PhonePreferences() {
     finally{setBusy(false);reload(n=>n+1)}
   }
   const enabled = !!recipient?.consent;
+  // Refresh only the submitted job. A status read never invokes the sender.
+  useEffect(()=>{
+    if (!attempt || busy || !available) return;
+    let active=true;
+    let timer:number;
+    async function refreshDelivery(index:number){
+      const {data,error}=await getSupabase().from("reminder_jobs")
+        .select("id,state,delivery_status").eq("channel","whatsapp").eq("id",attempt).maybeSingle();
+      if (!active || error || !data) return;
+      const row=data as unknown as Pick<Job,"id"|"state"|"delivery_status">;
+      setJobs(prev=>prev.map(j=>j.id===attempt?{...j,...row}:j));
+      if(row.delivery_status)setNote("Test reminder · "+row.delivery_status);
+      if(index<4 && !["read","delivered","failed"].includes(row.delivery_status || row.state)){
+        timer=window.setTimeout(()=>void refreshDelivery(index+1),2000*2**index);
+      }
+    }
+    timer=window.setTimeout(()=>void refreshDelivery(1),2500);
+    return ()=>{active=false;window.clearTimeout(timer)};
+  },[attempt,busy,available]);
   useEffect(()=>{
     if (!available) return;
     let active=true;
@@ -102,7 +121,7 @@ export function PhonePreferences() {
   return (
     <section className="rc-channel my-3" aria-label="WhatsApp">
       <header><h3>WhatsApp</h3><span>Automatic sending paused</span></header>
-      <p role="status">{ready && candidate ? "One manual test available · "+services.find(s=>s.id===candidate.subscription_id)?.name+" · "+types[candidate.reason as keyof typeof types] :
+      <p role="status">{attempt ? "Manual test submitted · no automatic retry." : ready && candidate ? "One manual test available · "+services.find(s=>s.id===candidate.subscription_id)?.name+" · "+types[candidate.reason as keyof typeof types] :
         gate.state==="billing" ? "Awaiting billing approval." : gate.state==="unavailable" ? "Could not verify test eligibility." :
         "A test requires billing approval, consent, one authorized attempt and a due reminder."}</p>
       {!available ? <p>Preferences are limited to the authorized test account.</p> :
@@ -129,7 +148,7 @@ export function PhonePreferences() {
         <button disabled={!ready||busy} onClick={sendTest}>{ready?"Send one test reminder":"Test reminder · locked"}</button>
         {available && <button disabled={busy} onClick={()=>{status("Refreshing…");reload(n=>n+1)}}>Refresh status</button>}
       </div>
-      {(busy || note) && <p role="status">{busy ? "Saving…" : note}</p>}
+      {(busy || note) && <p role="status">{busy && !attempt ? "Saving…" : note}</p>}
     </section>
   );
 }

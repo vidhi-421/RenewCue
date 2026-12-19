@@ -81,13 +81,6 @@ export function AskCue() {
     confirmationExpires.current=Date.now()+120000
     propose(null)
     report('')
-    const direct=!adding && s && portfolioAnswer(text,services,s,TODAY)
-    if(import.meta.env.VITE_GNANI_READY==='true' && !direct && !settings.demoProfile && (via==='voice' || /[ऀ-ॿ]/.test(text))){
-      try{
-        const {data,error}=await getSupabase().functions.invoke('cuevoice',{body:{action:'intent',text}})
-        if(!error && typeof data?.command==='string')text=data.command
-      }catch{/* The reviewed transcript still supports the local command parser. */}
-    }
     setCreation(null)
     const add=/^add my (.{1,70}) subscription$/i.exec(text) || /^(.{1,70}) ka subscription add karo$/i.exec(text) || /^(.{1,70}) की सदस्यता जोड़ो$/i.exec(text)
     if(add || adding){

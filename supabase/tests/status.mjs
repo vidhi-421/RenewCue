@@ -6,6 +6,8 @@ await db.exec("create role anon;create role authenticated;create role service_ro
 for(const f of ['20261207000100_renewcue_foundation.sql','20261208000100_reminder_engine.sql','20261208000300_whatsapp_status.sql']) await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'))
 await db.exec(fs.readFileSync('supabase/migrations/20261218000100_optional_whatsapp.sql','utf8'))
 const uid='11111111-1111-4111-8111-111111111111'
+await db.exec(fs.readFileSync('supabase/migrations/20261220000100_manual_kapso_test.sql','utf8'))
+const manual=async(job=null,owner=uid)=>(await db.query("select manual_kapso_test($1,'+15555550123',$2) as j",[owner,job])).rows[0].j
 await db.exec(`insert into auth.users values ('${uid}','15555550123',now());
 insert into profiles(user_id,full_name,timezone) values ('${uid}','Fixture','UTC');
 insert into user_preferences(user_id,language,lead_days) values ('${uid}','english',1) on conflict do nothing;
@@ -25,13 +27,18 @@ await db.exec(`set test.uid='${uid}'; select whatsapp_consent(true); reset test.
 await assert.rejects(db.exec('update renewcue_private.send_allowance set remaining=2'))
 assert.equal(await claim(null),null)
 assert.equal(await claim('+15555550124'),null)
-assert.equal((await claim('+15555550123')).reason,'renewal')
+assert.equal(await manual(null,'22222222-2222-4222-8222-222222222222'),null)
+const preview=await manual()
+assert.ok(preview.job)
+assert.equal(await manual(uid),null)
+assert.equal((await manual(preview.job)).reason,'renewal')
+assert.equal(await manual(preview.job),null)
 for (const [reason,field] of [['trial','trial_end'],['cutoff','cutoff']]){
   await db.exec(`update subscriptions set plan='trial',${field}_date=current_date+1,${field}_timezone='UTC';
     select renewcue_private.tick();select renewcue_private.tick()`)
   assert.equal(await claim('+15555550123'),null)
   await db.exec('update renewcue_private.send_allowance set remaining=1')
-  assert.equal((await claim('+15555550123')).reason,reason)
+  assert.equal((await manual((await manual()).job)).reason,reason)
 }
 assert.equal((await db.query("select count(*)::int n from reminder_jobs where channel='whatsapp'")).rows[0].n,3)
 await db.exec("update renewcue_private.send_allowance set remaining=1; update phone_verifications set consented_at=null")
@@ -40,6 +47,7 @@ assert.equal((await db.query("select whatsapp_enabled from subscriptions")).rows
 await db.exec("select whatsapp_status('fixture','read',now());select whatsapp_status('fixture','sent',now());select whatsapp_status('fixture','read',now())")
 assert.equal((await db.query('select count(*)::int n from renewcue_private.whatsapp_events')).rows[0].n,2)
 await db.exec('set role authenticated')
+await assert.rejects(manual(),{code:'42501'})
 await assert.rejects(db.exec('select claim_kapso(null)'),{code:'42501'})
 await assert.rejects(db.exec("select whatsapp_status('x','read',now())"),{code:'42501'})
 await assert.rejects(db.exec('select whatsapp_consent(true)'))

@@ -9,17 +9,25 @@ assert.equal(await run('bad'),403)
 assert.equal(await run(config.WORKER_TOKEN),204)
 assert.equal(calls,0)
 config.WHATSAPP_ENABLED='true'
-assert.equal(await run(config.WORKER_TOKEN),503)
+assert.equal(await run(config.WORKER_TOKEN),204)
 Object.assign(config,{WHATSAPP_PROVIDER:'kapso',KAPSO_API_KEY:'fixture',KAPSO_PRODUCTION_WABA_ID:'12345',KAPSO_PRODUCTION_PHONE_NUMBER_ID:'12345678',KAPSO_WEBHOOK_SECRET:'fixture',KAPSO_PRODUCTION_APPROVED:'false',KAPSO_CONTROLLED_TEST:'true',KAPSO_TEST_RECIPIENT:'+12025550100',SUPABASE_URL:'https://fixture.invalid'})
-assert.equal(await run(config.WORKER_TOKEN),503)
-config.KAPSO_BILLING_VERIFIED='true'
+assert.equal(await run(config.WORKER_TOKEN),204)
+const uid='11111111-1111-4111-8111-111111111111',job='22222222-2222-4222-8222-222222222222'
+config.APP_ORIGIN='https://example.invalid'
+config.WHATSAPP_ENABLED='false'
+const manual=async(action,auth='Bearer fixture')=>handler(new Request(config.APP_ORIGIN,{method:'POST',
+  headers:{origin:config.APP_ORIGIN,authorization:auth},body:JSON.stringify({action,job})}))
 let deliveries=0
 globalThis.fetch=async(url,options)=>{
+ if(url.endsWith('/auth/v1/user'))return options.headers.Authorization==='Bearer fixture'?Response.json({id:uid}):new Response(null,{status:401})
  if(url.includes('message_templates'))return Response.json({data:['renewal','cutoff','trial'].map(k=>({name:k+'_reminder',category:'UTILITY',status:'APPROVED',language:'en',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
  const body=JSON.parse(options.body)
- if(url.endsWith('claim_kapso')){
+ if(url.endsWith('manual_kapso_test')){
    assert.equal(body.recipient,config.KAPSO_TEST_RECIPIENT)
-   return Response.json({lease:'fixture',phone:body.recipient,reason:'renewal',name:'Fixture',lang:'english',day:'2030-01-01',tz:'UTC'})
+   assert.equal(body.account_id,uid)
+   if(body.requested_job===null)return Response.json({job})
+   assert.equal(body.requested_job,job)
+   return Response.json({job,lease:'fixture',phone:body.recipient,reason:'renewal',name:'Fixture',lang:'english',day:'2030-01-01',tz:'UTC'})
  }
  if(url.endsWith('/messages')){
    deliveries++
@@ -29,10 +37,16 @@ globalThis.fetch=async(url,options)=>{
    assert.equal(body.to,'12025550100')
    return Response.json({messages:[{id:'queued'}]})
  }
- assert.equal(body.retryable,mode===429)
+ assert.equal(body.retryable,false)
  assert.equal(body.message_id,mode===200?'queued':null)
  return new Response()
 }
-for(mode of [0,429,200])assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal((await manual('send','Bearer invalid')).status,401)
+assert.equal((await (await manual('send')).json()).state,'billing')
+config.KAPSO_BILLING_VERIFIED='true'
+assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal((await (await manual('status')).json()).state,'ready')
+assert.equal(deliveries,0)
+for(mode of [0,429,200])assert.equal((await (await manual('send')).json()).state,mode===0?'unknown':mode===429?'failed':'accepted')
 assert.equal(deliveries,3)
 console.log('PASS mock Kapso worker gating, recipient and renewal template')

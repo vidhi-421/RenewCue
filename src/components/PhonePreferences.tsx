@@ -3,7 +3,7 @@ import { useStore } from "../store";
 import { phoneConsent } from "../lib/phone";
 import { getSupabase } from "../lib/supabase";
 
-type Job = {subscription_id:string; reason:string; scheduled_at:string; state:string; delivery_status:string|null};
+type Job = {id:string; subscription_id:string; reason:string; scheduled_at:string; state:string; delivery_status:string|null};
 const types = {renewal:"Renewal",trial:"Trial expiry",cutoff:"Cancellation deadline"};
 
 export function PhonePreferences() {
@@ -15,6 +15,31 @@ export function PhonePreferences() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [state, status] = useState("Loading preferences…");
   const [revision, reload] = useState(0);
+  const [gate,setGate]=useState<{state:string;job?:string}>({state:"checking"});
+  const [attempt,track]=useState("");
+  const candidate=jobs.find(j=>j.id===gate.job && j.state==="pending");
+  const ready=enabledForTest();
+  function enabledForTest(){
+    return available && recipient?.consent && !state && gate.state==="ready" && !!candidate && !attempt;
+  }
+  async function sendTest(){
+    if(!ready||busy||!candidate)return;
+    if(!window.confirm("Use the single approved attempt for this due reminder? This cannot be retried automatically."))return;
+    setBusy(true);
+    track(candidate.id);
+    setNote("Sending the test reminder…");
+    try{
+      const {data,error}=await getSupabase().functions.invoke("autopay",{body:{action:"send",job:candidate.id}});
+      if(error)throw error;
+      if(data?.state==="locked"||data?.state==="billing"){
+        track("");
+        setNote("No attempt made. Eligibility changed.");
+      }else if(data?.state==="accepted")setNote("Accepted by provider. Awaiting delivery confirmation.");
+      else if(data?.state==="failed")setNote("Provider rejected the reminder.");
+      else throw Error();
+    }catch{setNote("Outcome unknown. Refresh delivery status before taking any further action.")}
+    finally{setBusy(false);reload(n=>n+1)}
+  }
   const enabled = !!recipient?.consent;
   useEffect(()=>{
     if (!available) return;
@@ -27,14 +52,19 @@ export function PhonePreferences() {
       const record=phone.data;
       if (!record?.verified_at) {setRecipient(null);status("Restricted to the authorized test account.");return;}
       setRecipient({digits:record.phone_e164.slice(-4),consent:!!record.consented_at});
-      const base=()=>db.from("reminder_jobs").select("subscription_id,reason,scheduled_at,state,delivery_status").eq("channel","whatsapp");
-      const [pending,history]=await Promise.all([
+      const base=()=>db.from("reminder_jobs").select("id,subscription_id,reason,scheduled_at,state,delivery_status").eq("channel","whatsapp");
+      const [pending,history,eligibility]=await Promise.all([
         base().eq("state","pending").order("scheduled_at").limit(3),
-        base().neq("state","pending").order("scheduled_at",{ascending:false}).limit(3)
+        base().neq("state","pending").order("scheduled_at",{ascending:false}).limit(3),
+        db.functions.invoke("autopay",{body:{action:"status"}})
       ]);
       if (!active) return;
       if(pending.error||history.error) throw Error();
-      setJobs([...pending.data,...history.data] as unknown as Job[]);
+      const records=[...pending.data,...history.data] as unknown as Job[];
+      setJobs(records);
+      const sent=records.find(j=>j.id===attempt);
+      if(sent?.delivery_status)setNote("Test reminder · "+sent.delivery_status);
+      setGate(eligibility.error||!eligibility.data?{state:"unavailable"}:eligibility.data);
       status("");
     }
     void read().catch(()=>{if(active)status("Could not load reminder details. Retry below.")});
@@ -49,6 +79,7 @@ export function PhonePreferences() {
         await phoneConsent(false);
         turnOffWhatsApp();
         setRecipient({...recipient,consent:false});
+        setGate({state:"locked"});
         setJobs([]);
         reload(n=>n+1);
         setNote("WhatsApp off.");
@@ -57,6 +88,7 @@ export function PhonePreferences() {
       if (action === "enable") {
         await phoneConsent(true);
         setRecipient({...recipient,consent:true});
+        reload(n=>n+1);
         updateSettings({ channels: { ...settings.channels, whatsapp: true } });
         setNote("Opted in. Confirm individual reminders on each service.");
         return;
@@ -69,8 +101,10 @@ export function PhonePreferences() {
   }
   return (
     <section className="rc-channel my-3" aria-label="WhatsApp">
-      <header><h3>WhatsApp</h3><span>Sending paused</span></header>
-      <p>Configured · Awaiting billing approval. No messages will be sent.</p>
+      <header><h3>WhatsApp</h3><span>Automatic sending paused</span></header>
+      <p role="status">{ready && candidate ? "One manual test available · "+services.find(s=>s.id===candidate.subscription_id)?.name+" · "+types[candidate.reason as keyof typeof types] :
+        gate.state==="billing" ? "Awaiting billing approval." : gate.state==="unavailable" ? "Could not verify test eligibility." :
+        "A test requires billing approval, consent, one authorized attempt and a due reminder."}</p>
       {!available ? <p>Preferences are limited to the authorized test account.</p> :
         state && <p role="status">{state}</p>}
       {available && recipient && (
@@ -92,7 +126,7 @@ export function PhonePreferences() {
       )}
       <p>Renewal, trial expiry and cancellation deadline reminders follow each service’s saved dates and lead time.</p>
       <div className="flex flex-wrap gap-2">
-        <button disabled title="Requires billing approval and an authorized allowance">Test reminder · locked</button>
+        <button disabled={!ready||busy} onClick={sendTest}>{ready?"Send one test reminder":"Test reminder · locked"}</button>
         {available && <button disabled={busy} onClick={()=>{status("Refreshing…");reload(n=>n+1)}}>Refresh status</button>}
       </div>
       {(busy || note) && <p role="status">{busy ? "Saving…" : note}</p>}

@@ -1,8 +1,20 @@
 const base='https://api.kapso.ai/meta/whatsapp/v24.0'
 export async function kapsoRequest(key,path,body){
-  if(!key || !/^\d+\/(messages|message_templates)(\?|$)/.test(path))throw Error('Invalid Kapso configuration')
+  if(!key || !/^\d+\/(messages|message_templates|phone_numbers)(\?|$)/.test(path))throw Error('Invalid Kapso configuration')
   return fetch(base+'/'+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:{'X-API-Key':key,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+}
+export async function businessPhone(key,waba,sender){
+  const result=await kapsoRequest(key,waba+'/phone_numbers?fields=id,display_phone_number')
+  if(!result.ok)throw Error('Sender unavailable')
+  const {data}=await result.json()
+  const digits=data?.find(n=>n.id===sender)?.display_phone_number?.replace(/[+ ()-]/g,'')
+  if(!/^[1-9]\d{7,14}$/.test(digits??''))throw Error('Sender unavailable')
+  return digits
+}
+export async function challengeDigest(code){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
 }
 export async function approvedKapsoTemplates(key,waba){
   const response=await kapsoRequest(key,waba+'/message_templates?limit=100')

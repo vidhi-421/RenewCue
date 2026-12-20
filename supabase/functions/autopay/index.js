@@ -1,4 +1,4 @@
-import { approvedKapsoTemplates, sendKapsoTemplate, kapsoRequest } from '../_shared/kapso.mjs'
+import { businessPhone, challengeDigest, approvedKapsoTemplates, sendKapsoTemplate, kapsoRequest } from '../_shared/kapso.mjs'
 const env = key => Deno.env.get(key)
 async function rpc(name, args = {}) {
   const key = env('SUPABASE_SERVICE_ROLE_KEY')
@@ -7,7 +7,7 @@ async function rpc(name, args = {}) {
     redirect:'error', body: JSON.stringify(args), signal: AbortSignal.timeout(4000)
   })
   if (!response.ok) throw Error('RPC failed')
-  if (name === 'manual_kapso_test' || name === 'automatic_kapso') return response.json()
+  if (name !== 'finish_autopay') return response.json()
 }
 
 async function deliver(job,templates) {
@@ -37,17 +37,27 @@ Deno.serve(async request => {
   const status = code => new Response(null, {status: code})
   const origin=request.headers.get('origin')
   const kapso=env('WHATSAPP_PROVIDER')==='kapso'
-  const recipient=env('KAPSO_TEST_RECIPIENT')
-  const configured=kapso && /^\+[1-9]\d{7,14}$/.test(recipient??'') &&
-    /^\d{5,25}$/.test(env('KAPSO_PRODUCTION_PHONE_NUMBER_ID')??'') &&
-    env('KAPSO_API_KEY') && env('KAPSO_PRODUCTION_WABA_ID') && env('KAPSO_WEBHOOK_SECRET')
-  const automatic=configured && env('KAPSO_BILLING_VERIFIED')==='true' &&
-    env('WHATSAPP_ENABLED')==='true' && env('KAPSO_PRODUCTION_APPROVED')==='true' &&
+  const key=env('KAPSO_API_KEY'), waba=env('KAPSO_PRODUCTION_WABA_ID'), sender=env('KAPSO_PRODUCTION_PHONE_NUMBER_ID')
+  const configured=kapso && key && /^\d{5,25}$/.test(waba??'') && /^\d{5,25}$/.test(sender??'') && env('KAPSO_WEBHOOK_SECRET')
+  const prepaid=configured && env('KAPSO_BILLING_VERIFIED')==='true' && env('KAPSO_PREPAID_ONLY')==='true'
+  const automatic=prepaid && env('WHATSAPP_ENABLED')==='true' && env('KAPSO_PRODUCTION_APPROVED')==='true' &&
     env('KAPSO_CONTROLLED_TEST')==='false'
+  const manual=prepaid && env('WHATSAPP_ENABLED')==='false' && env('KAPSO_PRODUCTION_APPROVED')==='false' &&
+    env('KAPSO_CONTROLLED_TEST')==='true'
+  async function processDue(account_id,requested_job){
+    const args={account_id,requested_job,reserve:false}
+    if(!(await rpc('wa_claim',args))?.due)return 'locked'
+    const templates=await approvedKapsoTemplates(key,waba)
+    const job=await rpc('wa_claim',{...args,reserve:true})
+    if(!job)return 'locked'
+    if(requested_job && job.job!==requested_job)throw Error('Mismatched job')
+    const result=await deliver(job,templates)
+    return result.message_id?'accepted':result.failure==='ambiguous'?'unknown':'failed'
+  }
   if(origin && [env('APP_ORIGIN'),env('GMAIL_APP_ORIGIN')].includes(origin)){
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info',
       'Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store','Vary':'Origin'}
-    const reply=(state,code=200,job)=>Response.json({state,job},{status:code,headers})
+    const reply=(state,code=200,details={})=>Response.json({...details,state},{status:code,headers})
     if(request.method==='OPTIONS')return reply('preflight')
     const auth=request.headers.get('authorization')
     if(request.method!=='POST'||!auth?.startsWith('Bearer '))return reply('unauthorized',401)
@@ -56,33 +66,50 @@ Deno.serve(async request => {
         headers:{apikey:env('SUPABASE_SERVICE_ROLE_KEY'),Authorization:auth},redirect:'error',signal:AbortSignal.timeout(5000)})
       if(!session.ok)return reply('unauthorized',401)
       const {id}=await session.json()
-      const input=await request.json()
+      const input=await request.json().catch(()=>null)
       const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
-      if(!uuid.test(id)||!['status','send'].includes(input.action)||
-        (input.action==='send'&&!uuid.test(input.job)))return reply('invalid',400)
-      if(env('KAPSO_BILLING_VERIFIED')!=='true')return reply('billing')
-      if(automatic && input.action==='status'){
-        const info=await rpc('automatic_kapso',{account_id:id,recipient,take_job:false})
-        return info ? Response.json({state:'active',remaining:info.remaining,expires:info.expires},{headers}) : reply('paused')
+      if(!uuid.test(id)||!['status','send','begin','disconnect','cancel','preferences'].includes(input?.action))return reply('invalid',400)
+      const manage=(payload={})=>rpc('wa_manage',{account_id:id,operation:input.action,payload})
+      if(input.action==='begin'){
+        if(!configured)return reply('unavailable')
+        if(input.consent!==true||typeof input.phone!=='string'||!/^\+[1-9]\d{7,14}$/.test(input.phone)||
+          (input.phone.startsWith('+91')&&!/^\+91[6-9]\d{9}$/.test(input.phone)))return reply('invalid',400)
+        const code=crypto.randomUUID().replaceAll('-','')
+        const info=await manage({phone:input.phone,consent:true,digest:await challengeDigest(code)})
+        if(info?.state!=='pending')return reply('cooldown')
+        try{
+          const number=await businessPhone(key,waba,sender)
+          return reply('pending',200,{ticket:info.ticket,link:'https://wa.me/'+number+'?text='+encodeURIComponent('Connect my WhatsApp to RenewCue: '+code)})
+        }catch{
+          await rpc('wa_manage',{account_id:id,operation:'cancel',payload:{}})
+          return reply('unavailable')
+        }
       }
-      if(!configured||env('WHATSAPP_ENABLED')!=='false'||env('KAPSO_PRODUCTION_APPROVED')!=='false'||
-        env('KAPSO_CONTROLLED_TEST')!=='true')return reply('locked')
-      const args={account_id:id,recipient,requested_job:null}
-      const preview=await rpc('manual_kapso_test',args)
-      if(!preview?.job)return reply('locked')
-      if(input.action==='status')return reply('ready',200,preview.job)
-      if(input.job!==preview.job)return reply('locked')
-      const templates=await approvedKapsoTemplates(env('KAPSO_API_KEY'),env('KAPSO_PRODUCTION_WABA_ID'))
-      const job=await rpc('manual_kapso_test',{...args,requested_job:input.job})
-      if(!job)return reply('locked')
-      if(job.phone!==recipient||job.job!==input.job) return reply('unknown',503)
-      const result=await deliver(job,templates)
-      return reply(result.message_id?'accepted':result.failure==='ambiguous'?'unknown':'failed')
+      if(input.action==='send'){
+        if(!manual)return reply('locked')
+        if(!uuid.test(input.job))return reply('invalid',400)
+        return reply(await processDue(id,input.job))
+      }
+      let prefs={}
+      if(input.action==='preferences'){
+        const {renewal,trial,cutoff,lead,time}=input
+        if(![renewal,trial,cutoff].every(x=>typeof x==='boolean')||![null,1,3,7].includes(lead)||
+          (time!==null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)))return reply('invalid',400)
+        prefs={renewal,trial,cutoff,lead,time}
+      }
+      const info=await manage(prefs)
+      const active=info.connected && automatic && info.mode==='automatic'
+      const ready=info.connected && manual && info.mode==='test' && info.job
+      return reply(active?'active':ready?'ready':'paused',200,{...info,job:ready||null})
     }catch{return reply('unknown',503)}
   }
   if (request.method !== 'POST' || !secret || secret.length < 32 ||
       request.headers.get('x-worker-token') !== secret) return status(403)
   // Worker-only read-only diagnostics. Never claim a job on this path.
+  if (request.headers.has('x-number-check')) {
+    try {return status(configured && await businessPhone(key,waba,sender)?204:503)}
+    catch {return status(503)}
+  }
   if (request.headers.has('x-template-check')) {
     if (!kapso || env('WHATSAPP_ENABLED') !== 'false') return status(403)
     try {
@@ -95,18 +122,8 @@ Deno.serve(async request => {
           body:components?.find(c=>c.type==='BODY')?.text})),{headers:{'Cache-Control':'no-store'}})
     } catch { return status(503) }
   }
-  // No manual job is ever consumed by a scheduler call.
   if(automatic){
-    try{
-      const args={account_id:null,recipient,take_job:false}
-      const preview=await rpc('automatic_kapso',args)
-      if(!preview?.due)return status(204)
-      const templates=await approvedKapsoTemplates(env('KAPSO_API_KEY'),env('KAPSO_PRODUCTION_WABA_ID'))
-      const job=await rpc('automatic_kapso',{...args,take_job:true})
-      if(!job)return status(204)
-      if(job.phone!==recipient)return status(503)
-      await deliver(job,templates)
-    }catch{return status(503)}
+    try{await processDue(null,null)}catch{return status(503)}
   }
   return status(204)
 })

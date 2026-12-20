@@ -1,174 +1,185 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { phoneConsent } from "../lib/phone";
 import { getSupabase } from "../lib/supabase";
+import { Switch } from "./ui";
 
-type Job = {id:string; subscription_id:string; reason:string; scheduled_at:string; state:string; delivery_status:string|null};
-const types = {renewal:"Renewal",trial:"Trial expiry",cutoff:"Cancellation deadline"};
+const reasons = { renewal: "Renewal", trial: "Trial expiry", cutoff: "Cancellation deadline" };
+const countries = [
+  ["91","India"],["1","US / Canada"],["44","UK"],["61","Australia"],["971","UAE"],
+  ["65","Singapore"],["49","Germany"],["33","France"],["977","Nepal"],["880","Bangladesh"],
+  ["94","Sri Lanka"],["92","Pakistan"],["","Other"],
+];
+type Preferences = {renewal:boolean;trial:boolean;cutoff:boolean;lead:number|null;time:string|null};
+type Status = Preferences & {connected:boolean;digits?:string;pending:boolean;state:string;job?:string;remaining?:number};
+type Job = {id:string;subscription_id:string;reason:keyof typeof reasons;scheduled_at:string;state:string;delivery_status:string|null};
+
+async function request(action:string, fields:object={}) {
+  const {data,error}=await getSupabase().functions.invoke("autopay",{body:{action,...fields}});
+  if(error || !data?.state)throw Error();
+  return data;
+}
 
 export function PhonePreferences() {
-  const { settings, services, navigate, updateSettings, turnOffWhatsApp, goSignIn } = useStore();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const available = import.meta.env.VITE_WHATSAPP_READY === "true" && !settings.demoProfile;
-  const [recipient, setRecipient] = useState<{digits:string; consent:boolean} | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [state, status] = useState("Loading preferences…");
-  const [revision, reload] = useState(0);
-  const [gate,setGate]=useState<{state:string;job?:string;remaining?:number;expires?:string}>({state:"checking"});
-  const [confirmJob,confirm]=useState("");
+  const {settings,services,goSignIn,navigate,updateSettings,turnOffWhatsApp}=useStore();
+  const available=import.meta.env.VITE_WHATSAPP_READY==="true"&&!settings.demoProfile;
+  const [info,setInfo]=useState<Status|null>(null);
+  const [jobs,setJobs]=useState<Job[]>([]);
+  const [code,setCode]=useState("91");
+  const [number,setNumber]=useState("");
+  const [consent,setConsent]=useState(false);
+  const [editing,edit]=useState(false);
+  const [link,setLink]=useState("");
+  const [note,tell]=useState("");
+  const [busy,lock]=useState(false);
+  const [failure,fail]=useState(false);
+  const [confirmation,confirm]=useState("");
+  const [revision,reload]=useState(0);
+  const [prefs,setPrefs]=useState<Preferences|null>(null);
   const [attempt,track]=useState("");
-  const candidate=jobs.find(j=>j.id===gate.job && j.state==="pending");
-  const ready=enabledForTest();
-  function enabledForTest(){
-    return available && recipient?.consent && !state && gate.state==="ready" && !!candidate && !attempt;
-  }
-  async function sendTest(){
-    if(!ready||busy||!candidate)return;
-    if(confirmJob!==candidate.id){confirm(candidate.id);return;}
-    confirm("");
-    setBusy(true);
-    track(candidate.id);
-    setNote("Sending the test reminder…");
-    try{
-      const {data,error}=await getSupabase().functions.invoke("autopay",{body:{action:"send",job:candidate.id}});
-      if(error)throw error;
-      if(data?.state==="locked"||data?.state==="billing"){
-        track("");
-        setNote("No attempt made. Eligibility changed.");
-      }else if(data?.state==="accepted")setNote("Accepted by provider. Awaiting delivery confirmation.");
-      else if(data?.state==="failed")setNote("Provider rejected the reminder.");
-      else throw Error();
-    }catch{setNote("Outcome unknown. Refresh delivery status before taking any further action.")}
-    finally{setBusy(false);reload(n=>n+1)}
-  }
-  const enabled = !!recipient?.consent;
-  const automatic = available && enabled && !state && gate.state==="active" && !!gate.remaining && Date.parse(gate.expires??"")>Date.now();
+  const pending=useRef("");
+  const refresh=()=>reload(i=>i+1);
   useEffect(()=>{
-    if(!automatic)return;
-    const expiry=Date.parse(gate.expires!)-Date.now();
-    const timer=window.setTimeout(()=>reload(n=>n+1),Math.min(expiry,2147483647));
-    const refresh=()=>reload(n=>n+1);
-    window.addEventListener("focus",refresh);
-    return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",refresh)};
-  },[automatic,gate.expires,revision]);
-  // Refresh only the submitted job. A status read never invokes the sender.
-  useEffect(()=>{
-    if (!attempt || busy || !available) return;
-    let active=true;
-    let timer:number;
-    async function refreshDelivery(index:number){
-      const {data,error}=await getSupabase().from("reminder_jobs")
-        .select("id,state,delivery_status").eq("channel","whatsapp").eq("id",attempt).maybeSingle();
-      if (!active || error || !data) return;
-      const row=data as unknown as Pick<Job,"id"|"state"|"delivery_status">;
-      setJobs(prev=>prev.map(j=>j.id===attempt?{...j,...row}:j));
-      if(row.delivery_status)setNote("Test reminder · "+row.delivery_status);
-      if(index<4 && !["read","delivered","failed"].includes(row.delivery_status || row.state)){
-        timer=window.setTimeout(()=>void refreshDelivery(index+1),2000*2**index);
-      }
-    }
-    timer=window.setTimeout(()=>void refreshDelivery(1),2500);
-    return ()=>{active=false;window.clearTimeout(timer)};
-  },[attempt,busy,available]);
-  useEffect(()=>{
-    if (!available) return;
-    let active=true;
-    async function read(){
+    if(!available)return;
+    let live=true;
+    async function load(){
       const db=getSupabase();
-      const phone=await db.from("phone_verifications").select("phone_e164,verified_at,consented_at").maybeSingle();
-      if (!active) return;
-      if (phone.error) throw phone.error;
-      const record=phone.data;
-      if (!record?.verified_at) {setRecipient(null);status("Restricted to the authorized test account.");return;}
-      setRecipient({digits:record.phone_e164.slice(-4),consent:!!record.consented_at});
       const base=()=>db.from("reminder_jobs").select("id,subscription_id,reason,scheduled_at,state,delivery_status").eq("channel","whatsapp");
-      const [pending,history,eligibility]=await Promise.all([
-        base().eq("state","pending").order("scheduled_at").limit(3),
-        base().neq("state","pending").order("scheduled_at",{ascending:false}).limit(3),
-        db.functions.invoke("autopay",{body:{action:"status"}})
+      const [status,upcoming,history]=await Promise.all([
+        request("status"),base().eq("state","pending").order("scheduled_at").limit(10),
+        base().in("state",["sent","failed","processing"]).order("scheduled_at",{ascending:false}).limit(10)
       ]);
-      if (!active) return;
-      if(pending.error||history.error) throw Error();
-      const records=[...pending.data,...history.data] as unknown as Job[];
-      if(eligibility.data?.job && !records.some(j=>j.id===eligibility.data.job)){
-        const exact=await base().eq("id",eligibility.data.job).maybeSingle();
-        if(!active)return;
+      if(!live)return;
+      if(upcoming.error||history.error||typeof status.connected!=="boolean")throw Error();
+      const rows=[...upcoming.data,...history.data] as unknown as Job[];
+      if(status.job&&!rows.some(row=>row.id===status.job)){
+        const exact=await base().eq("id",status.job).maybeSingle();
+        if(!live)return;
         if(exact.error)throw exact.error;
-        if(exact.data)records.unshift(exact.data as unknown as Job);
+        if(exact.data)rows.unshift(exact.data as unknown as Job);
       }
-      setJobs(records);
-      const sent=records.find(j=>j.id===attempt);
-      if(sent?.delivery_status)setNote("Test reminder · "+sent.delivery_status);
-      setGate(eligibility.error||!eligibility.data?{state:"unavailable"}:eligibility.data);
-      status("");
+      setJobs(rows);setInfo(status);fail(false);
+      if(!status.pending){
+        if(pending.current){
+          const matched=status.connected&&status.confirmation===pending.current;
+          tell(matched?"Number confirmed. Review the services enabled below.":"New connection not confirmed. Check your number and try again.");
+          pending.current="";edit(false);setNumber("");setConsent(false);setPrefs(null);
+          if(matched)turnOffWhatsApp(true);
+        }
+        setLink("");
+      }
+      if(status.connected){
+        updateSettings({phone:{country:"",number:status.digits,verified:true},channels:{...settings.channels,whatsapp:true}});
+      }else if(settings.phone?.verified||settings.channels.whatsapp)turnOffWhatsApp(true);
+      const receipt=rows.find(j=>j.id===attempt);
+      if(receipt?.delivery_status)tell("Test reminder · "+receipt.delivery_status);
     }
-    void read().catch(()=>{if(active)status("Could not load reminder details. Retry below.")});
-    return ()=>{active=false};
+    void load().catch(()=>{if(live){fail(true);setInfo(null);tell("Could not load WhatsApp. Refresh status or sign in again.")}});
+    return ()=>{live=false};
   },[available,revision]);
-  async function change(action: "enable" | "disable") {
-    if (busy || !available || !recipient) return;
-    setBusy(true);
-    setNote("");
-    try {
-      if (action === "disable") {
-        await phoneConsent(false);
-        turnOffWhatsApp();
-        setRecipient({...recipient,consent:false});
-        setGate({state:"locked"});
-        setJobs([]);
-        reload(n=>n+1);
-        setNote("WhatsApp off.");
-        return;
+  useEffect(()=>{
+    if(!available)return;
+    const check=()=>{if(!busy)refresh()};
+    window.addEventListener("focus",check);
+    const timers=(link||attempt?[3000,8000,18000,35000]:[]).map(ms=>window.setTimeout(check,ms));
+    return ()=>{window.removeEventListener("focus",check);timers.forEach(window.clearTimeout)};
+  },[available,busy,link,attempt]);
+  const candidate=jobs.find(j=>j.id===info?.job&&j.state==="pending");
+  const serviceName=(j:Job)=>services.find(s=>s.id===j.subscription_id)?.name??"Service";
+  const ready=info?.connected&&info.state==="ready"&&candidate&&!attempt&&!info.pending;
+  async function run(action:string, fields:object={}){
+    if(busy)return;
+    lock(true);tell("");confirm("");
+    if(action==="send")track(candidate!.id);
+    try{
+      const result=await request(action,fields);
+      if(action==="begin"){
+        if(result.state==="cooldown"){tell("Wait 45 seconds before requesting a new connection.");return}
+        if(result.state!=="pending"||!/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=/.test(result.link)){
+          tell("Could not open a secure WhatsApp connection. Try again later.");return
+        }
+        setLink(result.link);pending.current=result.ticket;
+      }else if(action==="send"){
+        tell(result.state==="accepted"?"Accepted by Kapso. Waiting for delivery.":result.state==="failed"?"Provider rejected the reminder.":
+          result.state==="locked"?"No attempt made. Eligibility changed.":"Outcome unknown. Check history before retrying.");
+        if(result.state==="locked")track("");
+      }else{
+        pending.current="";edit(false);setLink("");setConsent(false);setNumber("");setPrefs(null);
+        if(action==="disconnect"){turnOffWhatsApp(true);tell("WhatsApp disconnected. Pending sends cancelled.")}
+        if(action==="preferences")tell("Preferences saved. The schedule updates on the next minute tick.");
+        if(action==="cancel")tell("Connection request cancelled.");
       }
-      if (action === "enable") {
-        await phoneConsent(true);
-        setRecipient({...recipient,consent:true});
-        reload(n=>n+1);
-        updateSettings({ channels: { ...settings.channels, whatsapp: true } });
-        setNote("Opted in. Confirm individual reminders on each service.");
-        return;
-      }
-    } catch {
-      setNote("Could not save consent. Check your account and try again.");
-    } finally {
-      setBusy(false);
-    }
+      refresh();
+    }catch{tell(action==="send"?"Outcome unknown. Check delivery history before retrying.":"Could not save this change. Refresh status and try again.")}
+    finally{lock(false)}
   }
-  return (
-    <section className="rc-channel my-3" aria-label="WhatsApp">
-      <header><h3>WhatsApp</h3><span>{automatic?"Automatic sending active":available && (state||gate.state==="unavailable")?"Status unavailable":"Automatic sending paused"}</span></header>
-      {available && !state && <p role="status">{automatic ? gate.remaining+" attempts left until "+new Date(gate.expires!).toLocaleString()+" · Only services marked On are included." :
-        attempt ? "Manual test submitted · no automatic retry." : ready && candidate ? "One manual test available · "+(services.find(s=>s.id===candidate.subscription_id)?.name??"Service")+" · "+types[candidate.reason as keyof typeof types] :
-        gate.state==="billing" ? "Awaiting billing approval." : gate.state==="unavailable" ? "Could not verify eligibility. Refresh status or sign in again." :
-        !enabled ? "Consent is off." : "No authorized test available. Check the reminder history below."}</p>}
-      {!available ? <p>Preferences are limited to the authorized test account.</p> :
-        state && <p role="status">{state}</p>}
-      {available && recipient && (
-        <>
-          <p>
-            •••• {recipient.digits} · {enabled ? "Opted in" : "Opted out"} · Reminders include service names and dates. Reply STOP or opt out here.
-          </p>
-          <button
-            disabled={busy}
-            onClick={() => change(enabled ? "disable" : "enable")}
-          >
-            {enabled ? "Opt out" : "I agree to WhatsApp reminders"}
-          </button>
-          {enabled && services.filter(s=>s.status==="active").map(s=>
-            <button key={s.id} onClick={()=>navigate({name:"detail",id:s.id,from:"settings"})}>{s.name} · {s.whatsapp?"On":"Off"} · Manage</button>)}
-          {!state && !jobs.length && <p>No WhatsApp reminder records yet.</p>}
-          {!state && jobs.map(j=><p key={j.id}>{services.find(s=>s.id===j.subscription_id)?.name ?? "Service"} · {types[j.reason as keyof typeof types]} · {new Date(j.scheduled_at).toLocaleString(undefined,{timeZoneName:"short"})} · {j.delivery_status || (j.state==="sent"?"Accepted by provider":j.state==="pending"?automatic?"Scheduled":ready&&j.id===gate.job?"Ready for manual test":"Scheduled · paused":j.state)}</p>)}
-        </>
-      )}
-      <p>Renewal, trial expiry and cancellation deadline reminders follow each service’s saved dates and lead time.</p>
-      <div className="flex flex-wrap gap-2">
-        {settings.demoProfile && <button onClick={goSignIn}>Sign in for private reminders</button>}
-        {ready && confirmJob===candidate?.id && <><p>Send to •••• {recipient?.digits}? This uses the only approved attempt. No automatic retry.</p><button onClick={()=>confirm("")}>Cancel</button></>}
-        {ready && <button disabled={busy} onClick={sendTest}>{confirmJob===candidate?.id?"Confirm one test":"Send one test reminder"}</button>}
-        {available && <button disabled={busy} onClick={()=>{confirm("");status("Refreshing…");reload(n=>n+1)}}>Refresh status</button>}
-      </div>
-      {(busy || note) && <p role="status">{busy && !attempt ? "Saving…" : note}</p>}
-    </section>
-  );
+  function connect(){
+    const clean=number.trim().replace(/[ ()-]/g,"");
+    const phone=code?"+"+code+clean:clean;
+    if(!/^\+[1-9]\d{7,14}$/.test(phone)||(phone.startsWith("+91")&&!/^\+91[6-9]\d{9}$/.test(phone))){
+      tell(code==="91"?"Enter a 10-digit Indian mobile number without +91.":"Check the country code and number.");return
+    }
+    if(consent)void run("begin",{phone,consent});
+  }
+  const current=prefs??info;
+  const connected=info?.connected;
+  const schedule=(upcoming:boolean)=>{
+    const rows=jobs.filter(j=>(j.state==="pending")===upcoming);
+    return <div className="wa-block"><h4>{upcoming?"Upcoming reminders":"Delivery history"}</h4>
+      {!rows.length&&<p>{upcoming?"No upcoming WhatsApp reminders.":"No delivery attempts yet."}</p>}
+      {rows.map(j=><div className="wa-row" key={j.id}><div><strong>{serviceName(j)}</strong> · {reasons[j.reason]}
+        <div>{new Date(j.scheduled_at).toLocaleString(undefined,{timeZone:settings.timezone,timeZoneName:"short"})}</div></div>
+        <span>{j.delivery_status??(j.state==="sent"?"Accepted":j.state==="pending"?info?.state==="active"?"Scheduled":"Paused":j.state==="processing"?"Sending":"Failed or unconfirmed")}</span>
+      </div>)}</div>
+  };
+  return <section className="rc-channel wa-panel my-3" aria-label="WhatsApp">
+    <header><h3>WhatsApp</h3><span>{!available?"Unavailable":failure?"Unavailable":!info?"Checking…":info.pending?"Awaiting confirmation":connected?"Connected · •••• "+info.digits:"Disconnected"}</span></header>
+    {settings.demoProfile?<button onClick={goSignIn}>Sign in to connect WhatsApp</button>:!available?<p>WhatsApp is unavailable.</p>:<>
+      {info&&<>
+        {connected&&<div className="wa-row"><p>Delivery · {info.state==="active"?"Active · "+info.remaining+" attempts left":ready?"One test available":"Paused"}</p>
+          <div className="flex flex-wrap gap-2">{!editing&&!info.pending&&<button disabled={busy} onClick={()=>{edit(true);tell("");confirm("")}}>Edit number</button>}
+          <button disabled={busy} onClick={()=>confirm("disconnect")}>Disconnect</button></div></div>}
+        {confirmation==="disconnect"&&<div><p>Disconnect and clear WhatsApp reminders for all services?</p>
+          <button disabled={busy} onClick={()=>run("disconnect")}>Confirm disconnect</button> <button onClick={()=>confirm("")}>Cancel</button></div>}
+        {info.pending||link?<div className="wa-block">
+          <p>Send the prefilled message from your own WhatsApp within 10 minutes. Never share the link. Then return here and refresh.</p>
+          {link&&<a href={link} target="_blank" rel="noreferrer noopener">Open WhatsApp ↗</a>}
+          <button disabled={busy} onClick={()=>run("cancel")}>Cancel request</button>
+        </div>:(!connected||editing)&&<>
+          {connected&&<p>The current number remains linked until you confirm the new one. Changing numbers clears existing WhatsApp reminders.</p>}
+          <div className="wa-fields">
+            <label>Country code<select value={code} onChange={e=>setCode(e.target.value)}>{countries.map(([c,name])=><option key={c} value={c}>{name}{c?" +"+c:""}</option>)}</select></label>
+            <label>WhatsApp number<input type="tel" autoComplete="tel-national" value={number} maxLength={24} onChange={e=>setNumber(e.target.value)} placeholder={code?"Mobile number":"Include + and country code"}/></label>
+          </div>
+          <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I own this number and agree to receive subscription names and reminder dates on WhatsApp. Reply STOP at any time.</label>
+          <div><button className="wa-primary" disabled={busy||!consent||!number.trim()} onClick={connect}>Connect WhatsApp</button>
+          {editing&&<> <button onClick={()=>{edit(false);setConsent(false);setNumber("")}}>Cancel</button></>}</div>
+        </>}
+        {connected&&current&&!editing&&!info.pending&&<>
+          <div className="wa-block">
+            <h4>Reminder preferences</h4>
+            {(Object.keys(reasons) as (keyof typeof reasons)[]).map(k=><Switch key={k} disabled={busy} label={reasons[k]} checked={current[k]} onChange={value=>setPrefs({...current,[k]:value})}/>)}
+            <div className="wa-fields">
+              <label>Remind me<select value={current.lead??""} onChange={e=>setPrefs({...current,lead:Number(e.target.value)||null})}>
+                <option value="">Service default</option>{[1,3,7].map(n=><option value={n} key={n}>{n} day{n===1?"":"s"} before</option>)}</select></label>
+              <label>Time (optional)<input type="time" value={current.time??""} onChange={e=>setPrefs({...current,time:e.target.value||null})}/></label>
+            </div>
+            <p>Uses the saved event time zone, or {settings.timezone} for date-only reminders. Clear the time to use service defaults.</p>
+            <button disabled={!prefs||busy} onClick={()=>run("preferences",prefs!)}>Save preferences</button>
+          </div>
+          <div className="wa-block"><h4>Services</h4><p>Only services marked On can send. Reply STOP to opt out.</p>
+            {services.filter(s=>s.status==="active").map(s=><button key={s.id} onClick={()=>navigate({name:"detail",id:s.id,from:"settings"})}>{s.name} · {s.whatsapp?"On":"Off"} · Manage</button>)}
+          </div>
+          <div className="wa-block"><button disabled={!ready||busy} onClick={()=>confirm(candidate!.id)}>Test reminder</button>
+            {!ready&&<p>A test needs a due reminder and a separate prepaid test allowance.</p>}
+            {candidate&&confirmation===candidate.id&&ready&&<><p>Send one {reasons[candidate.reason].toLowerCase()} reminder for {serviceName(candidate)} to •••• {info.digits}? This uses one attempt.</p>
+              <button disabled={busy} onClick={()=>run("send",{job:candidate.id})}>Confirm one test</button> <button onClick={()=>confirm("")}>Cancel</button></>}
+          </div>
+          {schedule(true)}
+        </>}
+        {(connected||jobs.some(j=>j.state!=="pending"))&&schedule(false)}
+      </>}
+      <button disabled={busy} onClick={refresh}>Refresh status</button>
+      <p role="status">{busy?"Saving…":note}</p>
+    </>}
+  </section>
 }

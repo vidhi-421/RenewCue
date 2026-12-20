@@ -1,4 +1,5 @@
 import {verifyMetaSignature} from '../_shared/meta-signature.mjs'
+import {challengeDigest} from '../_shared/kapso.mjs'
 const env=k=>Deno.env.get(k)
 Deno.serve(async request=>{
  const url=new URL(request.url)
@@ -22,11 +23,15 @@ Deno.serve(async request=>{
    const value=change.value
    if(entry.id!==env(kapso?'KAPSO_PRODUCTION_WABA_ID':'META_WABA_ID') || value?.metadata?.phone_number_id!==env(kapso?'KAPSO_PRODUCTION_PHONE_NUMBER_ID':'META_PHONE_NUMBER_ID')) continue
    for(const message of value.messages??[]){
-    if(message.type!=='text'||!/^\d{8,15}$/.test(message.from??'')||! /^(stop|unsubscribe|बंद)$/i.test(message.text?.body?.trim()??''))continue
+    if(message.type!=='text'||!/^[1-9]\d{7,14}$/.test(message.from??''))continue
+    const text=message.text?.body?.trim()??''
+    const match=/^Connect my WhatsApp to RenewCue: ([0-9a-f]{32})$/.exec(text)
+    if(!match&&!/^(stop|unsubscribe|बंद)$/i.test(text))continue
     const key=env('SUPABASE_SERVICE_ROLE_KEY')
-    const response=await fetch(env('SUPABASE_URL')+'/rest/v1/phone_verifications?phone_e164=eq.'+encodeURIComponent('+'+message.from),{
-      method:'PATCH',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
-      body:JSON.stringify({consented_at:null}),redirect:'error',signal:AbortSignal.timeout(4000)})
+    const response=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/wa_inbound',{
+      method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({sender:'+'+message.from,challenge:match?await challengeDigest(match[1]):null}),
+      redirect:'error',signal:AbortSignal.timeout(4000)})
     if(!response.ok)return new Response(null,{status:503})
    }
    for(const s of value.statuses??[]){

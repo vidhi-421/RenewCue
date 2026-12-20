@@ -200,7 +200,7 @@ export function ReminderScreen({ id }: { id: string }) {
             <p className="mt-2 text-support text-muted">
               {waReady
                 ? `${settings.demoProfile ? 'Demo profile · pre-verified number ' : 'Sends to '}${maskPhone(settings.phone)}`
-                : 'WhatsApp is limited to the authorized test account.'}
+                : 'Connect your WhatsApp number in Settings to receive reminders.'}
             </p>
           </div>
 
@@ -256,7 +256,7 @@ export function ReminderScreen({ id }: { id: string }) {
               finally{setSendingBusy(false)}
             }}>Save in-app only</Button>}
             <Button variant="primary" block className="mt-2 min-h-12" disabled={settings.demoProfile || import.meta.env.VITE_WHATSAPP_READY!=="true" || sendingBusy || (!settings.demoProfile && (import.meta.env.VITE_WHATSAPP_READY!=='true'||s.status==='cancelled'||d.scope==='default')) || !opt || opt.elapsed} onClick={confirm}>
-              {import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp disabled':!settings.demoProfile ? import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp unavailable':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Open Settings' : 'Test account only'}
+              {import.meta.env.VITE_WHATSAPP_READY!=='true'?'WhatsApp disabled':settings.demoProfile?'Sign in required':d.scope==='default'?'Select this service only':waReady?'Confirm WhatsApp reminder':'Open Settings'}
             </Button>
           </div>
         </div>

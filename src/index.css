@@ -303,4 +303,17 @@
 .rc-channel button:hover:enabled,.rc-imports button:hover:enabled {background:#e5e7eb}
 .rc-channel button:disabled,.rc-imports button:disabled {background:#e5e7eb;color:#374151;cursor:not-allowed}
 .rc-channel :focus-visible,.rc-imports :focus-visible {outline:2px solid #374151;outline-offset:2px}
+.wa-panel {grid-template-columns:minmax(0,1fr);justify-items:stretch}
+.wa-panel > *, .wa-fields > *, .wa-row > * {min-width:0;max-width:100%}
+.wa-panel h4 {font:600 .97rem/1.45 Poppins,sans-serif;color:#111827}
+.wa-panel > button, .wa-block > button {justify-self:start}
+.wa-panel .wa-primary:enabled,.wa-panel a {display:inline-block;background:#111827;color:white;border-radius:8px;padding:.55rem .85rem;font-weight:600}
+.wa-panel .wa-primary:enabled:hover,.wa-panel a:hover {background:#374151}
+.wa-panel .wa-block {display:grid;gap:.6rem;border-top:1px solid #e5e7eb;padding-top:.9rem}
+.wa-panel .wa-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.55rem}
+.wa-row > span {border:1px solid #d1d5db;border-radius:1rem;padding:.15rem .6rem;text-transform:capitalize}
+.wa-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem}
+.wa-fields :is(input,select) {display:block;width:100%;min-width:0;margin-top:.3rem;border:1px solid #d1d5db;background:white;padding:.55rem;border-radius:8px;color:#111827;font:inherit;font-size:1rem}
+.wa-panel button[role=switch] {padding:0 .25rem;background:transparent;border:0}
+.wa-panel [role=status]:empty {display:none}
 .rc-imports > div {min-width:0;overflow-wrap:anywhere}

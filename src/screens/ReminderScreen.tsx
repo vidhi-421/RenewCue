@@ -82,7 +82,7 @@ export function ReminderScreen({ id }: { id: string }) {
           </div>
         </div>
 
-        <p className="mt-3 text-center text-support font-medium text-ink">Preference saved · WhatsApp delivery is paused pending billing approval.</p>
+        <p className="mt-3 text-center text-support font-medium text-ink">Preference saved · Check WhatsApp in Settings for sending status and delivery receipts.</p>
         <div className="mt-8 flex flex-col gap-2 sm:flex-row">
           <Button variant="primary" className="sm:flex-1" onClick={back}>
             Back to {s.name}

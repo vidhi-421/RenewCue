@@ -7,7 +7,7 @@ type Job = {id:string; subscription_id:string; reason:string; scheduled_at:strin
 const types = {renewal:"Renewal",trial:"Trial expiry",cutoff:"Cancellation deadline"};
 
 export function PhonePreferences() {
-  const { settings, services, navigate, updateSettings, turnOffWhatsApp } = useStore();
+  const { settings, services, navigate, updateSettings, turnOffWhatsApp, goSignIn } = useStore();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const available = import.meta.env.VITE_WHATSAPP_READY === "true" && !settings.demoProfile;
@@ -15,7 +15,8 @@ export function PhonePreferences() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [state, status] = useState("Loading preferences…");
   const [revision, reload] = useState(0);
-  const [gate,setGate]=useState<{state:string;job?:string}>({state:"checking"});
+  const [gate,setGate]=useState<{state:string;job?:string;remaining?:number;expires?:string}>({state:"checking"});
+  const [confirmJob,confirm]=useState("");
   const [attempt,track]=useState("");
   const candidate=jobs.find(j=>j.id===gate.job && j.state==="pending");
   const ready=enabledForTest();
@@ -24,7 +25,8 @@ export function PhonePreferences() {
   }
   async function sendTest(){
     if(!ready||busy||!candidate)return;
-    if(!window.confirm("Send one "+types[candidate.reason as keyof typeof types].toLowerCase()+" reminder for "+services.find(s=>s.id===candidate.subscription_id)?.name+" to •••• "+recipient?.digits+"? This uses the only approved attempt. No automatic retry."))return;
+    if(confirmJob!==candidate.id){confirm(candidate.id);return;}
+    confirm("");
     setBusy(true);
     track(candidate.id);
     setNote("Sending the test reminder…");
@@ -41,6 +43,15 @@ export function PhonePreferences() {
     finally{setBusy(false);reload(n=>n+1)}
   }
   const enabled = !!recipient?.consent;
+  const automatic = available && enabled && !state && gate.state==="active" && !!gate.remaining && Date.parse(gate.expires??"")>Date.now();
+  useEffect(()=>{
+    if(!automatic)return;
+    const expiry=Date.parse(gate.expires!)-Date.now();
+    const timer=window.setTimeout(()=>reload(n=>n+1),Math.min(expiry,2147483647));
+    const refresh=()=>reload(n=>n+1);
+    window.addEventListener("focus",refresh);
+    return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",refresh)};
+  },[automatic,gate.expires,revision]);
   // Refresh only the submitted job. A status read never invokes the sender.
   useEffect(()=>{
     if (!attempt || busy || !available) return;
@@ -80,6 +91,12 @@ export function PhonePreferences() {
       if (!active) return;
       if(pending.error||history.error) throw Error();
       const records=[...pending.data,...history.data] as unknown as Job[];
+      if(eligibility.data?.job && !records.some(j=>j.id===eligibility.data.job)){
+        const exact=await base().eq("id",eligibility.data.job).maybeSingle();
+        if(!active)return;
+        if(exact.error)throw exact.error;
+        if(exact.data)records.unshift(exact.data as unknown as Job);
+      }
       setJobs(records);
       const sent=records.find(j=>j.id===attempt);
       if(sent?.delivery_status)setNote("Test reminder · "+sent.delivery_status);
@@ -120,10 +137,11 @@ export function PhonePreferences() {
   }
   return (
     <section className="rc-channel my-3" aria-label="WhatsApp">
-      <header><h3>WhatsApp</h3><span>Automatic sending paused</span></header>
-      <p role="status">{attempt ? "Manual test submitted · no automatic retry." : ready && candidate ? "One manual test available · "+services.find(s=>s.id===candidate.subscription_id)?.name+" · "+types[candidate.reason as keyof typeof types] :
-        gate.state==="billing" ? "Awaiting billing approval." : gate.state==="unavailable" ? "Could not verify test eligibility." :
-        "A test requires billing approval, consent, one authorized attempt and a due reminder."}</p>
+      <header><h3>WhatsApp</h3><span>{automatic?"Automatic sending active":available && (state||gate.state==="unavailable")?"Status unavailable":"Automatic sending paused"}</span></header>
+      {available && !state && <p role="status">{automatic ? gate.remaining+" attempts left until "+new Date(gate.expires!).toLocaleString()+" · Only services marked On are included." :
+        attempt ? "Manual test submitted · no automatic retry." : ready && candidate ? "One manual test available · "+(services.find(s=>s.id===candidate.subscription_id)?.name??"Service")+" · "+types[candidate.reason as keyof typeof types] :
+        gate.state==="billing" ? "Awaiting billing approval." : gate.state==="unavailable" ? "Could not verify eligibility. Refresh status or sign in again." :
+        !enabled ? "Consent is off." : "No authorized test available. Check the reminder history below."}</p>}
       {!available ? <p>Preferences are limited to the authorized test account.</p> :
         state && <p role="status">{state}</p>}
       {available && recipient && (
@@ -140,13 +158,15 @@ export function PhonePreferences() {
           {enabled && services.filter(s=>s.status==="active").map(s=>
             <button key={s.id} onClick={()=>navigate({name:"detail",id:s.id,from:"settings"})}>{s.name} · {s.whatsapp?"On":"Off"} · Manage</button>)}
           {!state && !jobs.length && <p>No WhatsApp reminder records yet.</p>}
-          {!state && jobs.map((j,i)=><p key={i}>{services.find(s=>s.id===j.subscription_id)?.name ?? "Service"} · {types[j.reason as keyof typeof types]} · {new Date(j.scheduled_at).toLocaleString(undefined,{timeZoneName:"short"})} · {j.delivery_status || (j.state==="sent"?"Accepted by provider":j.state==="pending"?"Scheduled · paused":j.state)}</p>)}
+          {!state && jobs.map(j=><p key={j.id}>{services.find(s=>s.id===j.subscription_id)?.name ?? "Service"} · {types[j.reason as keyof typeof types]} · {new Date(j.scheduled_at).toLocaleString(undefined,{timeZoneName:"short"})} · {j.delivery_status || (j.state==="sent"?"Accepted by provider":j.state==="pending"?automatic?"Scheduled":ready&&j.id===gate.job?"Ready for manual test":"Scheduled · paused":j.state)}</p>)}
         </>
       )}
       <p>Renewal, trial expiry and cancellation deadline reminders follow each service’s saved dates and lead time.</p>
       <div className="flex flex-wrap gap-2">
-        <button disabled={!ready||busy} onClick={sendTest}>{ready?"Send one test reminder":"Test reminder · locked"}</button>
-        {available && <button disabled={busy} onClick={()=>{status("Refreshing…");reload(n=>n+1)}}>Refresh status</button>}
+        {settings.demoProfile && <button onClick={goSignIn}>Sign in for private reminders</button>}
+        {ready && confirmJob===candidate?.id && <><p>Send to •••• {recipient?.digits}? This uses the only approved attempt. No automatic retry.</p><button onClick={()=>confirm("")}>Cancel</button></>}
+        {ready && <button disabled={busy} onClick={sendTest}>{confirmJob===candidate?.id?"Confirm one test":"Send one test reminder"}</button>}
+        {available && <button disabled={busy} onClick={()=>{confirm("");status("Refreshing…");reload(n=>n+1)}}>Refresh status</button>}
       </div>
       {(busy || note) && <p role="status">{busy && !attempt ? "Saving…" : note}</p>}
     </section>

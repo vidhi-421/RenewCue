@@ -49,4 +49,26 @@ assert.equal((await (await manual('status')).json()).state,'ready')
 assert.equal(deliveries,0)
 for(mode of [0,429,200])assert.equal((await (await manual('send')).json()).state,mode===0?'unknown':mode===429?'failed':'accepted')
 assert.equal(deliveries,3)
+const original=globalThis.fetch
+let allowance=1
+globalThis.fetch=async(url,options)=>{
+ if(!url.endsWith('/automatic_kapso'))return original(url,options)
+ const args=JSON.parse(options.body)
+ if(!allowance)return Response.json(null)
+ if(!args.take_job)return Response.json({due:true,remaining:allowance})
+ assert.equal(args.account_id,null)
+ allowance--
+ return Response.json({job,lease:'fixture',phone:args.recipient,reason:'renewal',name:'Fixture',lang:'english',day:'2030-01-01',tz:'UTC'})
+}
+Object.assign(config,{WHATSAPP_ENABLED:'true',KAPSO_PRODUCTION_APPROVED:'true'})
+assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal(allowance,1)
+config.KAPSO_CONTROLLED_TEST='false'
+assert.equal((await (await manual('send')).json()).state,'locked')
+assert.equal((await (await manual('status')).json()).state,'active')
+assert.equal(allowance,1)
+assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal(deliveries,4)
+assert.equal((await (await manual('status')).json()).state,'paused')
 console.log('PASS mock Kapso worker gating, recipient and renewal template')

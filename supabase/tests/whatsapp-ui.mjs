@@ -11,16 +11,18 @@ import '/src/index.css'
 createRoot(document.getElementById('root')).render(<PhonePreferences/>)
 `
 const db=`
-let info={state:'paused',connected:false,renewal:true,trial:true,cutoff:true,lead:null,time:null}
+let nextDigits='',info={state:'paused',connected:false,renewal:true,trial:true,cutoff:true,lead:null,time:null}
 const base={select(){return this},eq(){return this},in(){return this},order(){return this},limit(){return {data:[]}}}
 export function getSupabase(){return {from:()=>base,functions:{async invoke(name,{body}){
  if(body.action==='begin'){
+   window.fixtureVerified=false
+   nextDigits=body.phone.slice(-4)
    info={...info,pending:true}
    return {data:{state:'pending',ticket:'unique',link:'https://wa.me/12025550100?text=fixture'}}
  }
  if(body.action==='preferences')info={...info,trial:body.trial}
  if(body.action==='disconnect')info={...info,connected:false}
- if(info.pending && window.fixtureVerified)info={...info,pending:false,connected:true,confirmation:'unique',digits:'0100'}
+ if(info.pending && window.fixtureVerified)info={...info,pending:false,connected:true,confirmation:'unique',digits:nextDigits}
  return {data:{...info}}
 }}}}
 `
@@ -44,7 +46,7 @@ let browser
 try{
  await server.listen()
  browser=await chromium.launch({headless:true})
- for(const width of [360,1280]){
+ for(const [width,country,phone,replacement] of [[360,'91','9999999999','9888888888'],[1280,'1','2025550100','2025550101']]){
    const page=await browser.newPage({viewport:{width,height:850}})
    page.setDefaultTimeout(8000)
    await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:')?r.continue():r.abort())
@@ -59,19 +61,27 @@ try{
    await page.getByRole('checkbox').check()
    await click('Connect WhatsApp')
    await page.getByText(/10-digit/).waitFor()
-   await page.getByLabel('WhatsApp number').fill('9999999999')
+   await page.getByLabel('Country code').selectOption(country)
+   await page.getByLabel('WhatsApp number').fill(phone)
    await click('Connect WhatsApp')
    await page.getByText('Open WhatsApp',{exact:false}).waitFor()
    await page.evaluate(()=>{window.fixtureVerified=true})
    await click('Refresh status')
-   await page.getByText(/Connected ·/).waitFor()
+   await page.getByText('Connected · •••• '+phone.slice(-4)).waitFor()
    assert.equal(await overflow(),false)
    assert.equal(await page.getByRole('button',{name:'Test reminder'}).isDisabled(),true)
    await page.getByRole('switch',{name:'Trial expiry'}).click()
    await click('Save preferences')
    await page.getByText(/Preferences saved/).waitFor()
    await click('Edit number')
-   await click('Cancel')
+   await page.getByLabel('WhatsApp number').fill(replacement)
+   await page.getByRole('checkbox').check()
+   await click('Connect WhatsApp')
+   await page.getByText('Open WhatsApp',{exact:false}).waitFor()
+   await page.evaluate(()=>{window.fixtureVerified=true})
+   await click('Refresh status')
+   await page.getByText('Connected · •••• '+replacement.slice(-4)).waitFor()
+   assert.equal(await page.getByRole('switch',{name:'Trial expiry'}).getAttribute('aria-checked'),'false')
    await click('Disconnect')
    await click('Confirm disconnect')
    await page.getByText('Disconnected',{exact:true}).waitFor()

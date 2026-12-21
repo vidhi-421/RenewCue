@@ -63,7 +63,7 @@ export function PhonePreferences() {
           const matched=status.connected&&status.confirmation===pending.current;
           tell(matched?"Number confirmed. Review the services enabled below.":"New connection not confirmed. Check your number and try again.");
           pending.current="";edit(false);setNumber("");setConsent(false);setPrefs(null);
-          if(matched)turnOffWhatsApp(true);
+          if(matched){track("");confirm("")}
         }
         setLink("");
       }
@@ -145,7 +145,7 @@ export function PhonePreferences() {
           {link&&<a href={link} target="_blank" rel="noreferrer noopener">Open WhatsApp ↗</a>}
           <button disabled={busy} onClick={()=>run("cancel")}>Cancel request</button>
         </div>:(!connected||editing)&&<>
-          {connected&&<p>The current number remains linked until you confirm the new one. Changing numbers clears existing WhatsApp reminders.</p>}
+          {connected&&<p>The current number stays linked until you confirm the new one. Enabled reminders then follow the verified number where prepaid coverage allows.</p>}
           <div className="wa-fields">
             <label>Country code<select value={code} onChange={e=>setCode(e.target.value)}>{countries.map(([c,name])=><option key={c} value={c}>{name}{c?" +"+c:""}</option>)}</select></label>
             <label>WhatsApp number<input type="tel" autoComplete="tel-national" value={number} maxLength={24} onChange={e=>setNumber(e.target.value)} placeholder={code?"Mobile number":"Include + and country code"}/></label>

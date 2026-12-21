@@ -55,13 +55,20 @@ export function encodeSubscription(s: Service) {
   }
 }
 
+// Keep the parent row for the signed delivery log without counting a retired
+// test as a customer's subscription. This only affects presentation.
+export function isArchivedDeliveryTest(row: Row) {
+  const source = row.source
+  return row.status === 'cancelled' && source !== null && typeof source === 'object' &&
+    !Array.isArray(source) && source.archivedDeliveryTest === true && typeof source.testMarker === 'string'
+}
+
 export async function readSubscriptions(owner: string) {
   const services: Service[] = []
-  for (;;) {
-    const start = services.length
+  for (let start = 0; ; start += 100) {
     const { data } = await getSupabase().from('subscriptions').select()
       .eq('user_id', owner).order('id').range(start, start + 99).throwOnError()
-    services.push(...data.map(decodeSubscription))
+    services.push(...data.filter(row => !isArchivedDeliveryTest(row)).map(decodeSubscription))
     if (data.length < 100) return services
   }
 }

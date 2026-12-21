@@ -1,5 +1,6 @@
 import { businessPhone, challengeDigest, approvedKapsoTemplates, sendKapsoTemplate, kapsoRequest } from '../_shared/kapso.mjs'
 const env = key => Deno.env.get(key)
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 async function rpc(name, args = {}) {
   const key = env('SUPABASE_SERVICE_ROLE_KEY')
   const response = await fetch(env('SUPABASE_URL') + '/rest/v1/rpc/' + name, {
@@ -67,7 +68,6 @@ Deno.serve(async request => {
       if(!session.ok)return reply('unauthorized',401)
       const {id}=await session.json()
       const input=await request.json().catch(()=>null)
-      const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
       if(!uuid.test(id)||!['status','send','begin','disconnect','cancel','preferences','schedule'].includes(input?.action))return reply('invalid',400)
       const manage=(payload={})=>rpc('wa_control',{account_id:id,operation:input.action,payload})
       if(input.action==='schedule'){
@@ -110,6 +110,21 @@ Deno.serve(async request => {
   }
   if (request.method !== 'POST' || !secret || secret.length < 32 ||
       request.headers.get('x-worker-token') !== secret) return status(403)
+  // Explicit operator confirmation for one pinned, prepaid test. A Cron tick
+  // carries neither this header nor a job. Never take a phone from the caller.
+  if(request.headers.has('x-controlled-test')){
+    const pin=env('KAPSO_TEST_JOB_SHA256')
+    if(origin || !manual || request.headers.get('x-controlled-test')!=='once' ||
+       !/^[a-f0-9]{64}$/.test(pin??''))return status(403)
+    const input=await request.json().catch(()=>null)
+    if(typeof input?.owner!=='string'||typeof input?.job!=='string'||
+       !uuid.test(input.owner)||!uuid.test(input.job)||
+       await challengeDigest(input.owner+':'+input.job)!==pin)return status(403)
+    try{
+      const state=await processDue(input.owner,input.job)
+      return Response.json({state},{headers:{'Cache-Control':'no-store'}})
+    }catch{return status(503)}
+  }
   // Worker-only read-only diagnostics. Never claim a job on this path.
   if (request.headers.has('x-number-check')) {
     try {return status(configured && await businessPhone(key,waba,sender)?204:503)}

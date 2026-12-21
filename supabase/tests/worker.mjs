@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 let handler, deliveries=0, mode=200, allowance=1
 const config={WORKER_TOKEN:'x'.repeat(40),WHATSAPP_PROVIDER:'kapso',KAPSO_API_KEY:'fixture',KAPSO_PRODUCTION_WABA_ID:'12345',
   KAPSO_PRODUCTION_PHONE_NUMBER_ID:'12345678',KAPSO_WEBHOOK_SECRET:'fixture',KAPSO_PRODUCTION_APPROVED:'false',
@@ -62,14 +63,30 @@ for(mode of [0,429,200]){
  assert.equal((await (await manual('send')).json()).state,'locked')
 }
 assert.equal(deliveries,3)
+const operator=async(owner=uid,id=job,token=config.WORKER_TOKEN)=>handler(new Request(config.APP_ORIGIN,{
+ method:'POST',headers:{'x-worker-token':token,'x-controlled-test':'once'},
+ body:JSON.stringify({owner,job:id,phone:'+919999999999'})
+}))
+assert.equal((await operator()).status,403)
+config.KAPSO_TEST_JOB_SHA256=createHash('sha256').update(uid+':'+job).digest('hex')
+assert.equal((await operator(uid,job,'invalid')).status,403)
+assert.equal((await operator(job)).status,403)
+assert.equal((await operator(uid,uid)).status,403)
+allowance=1
+assert.equal(await run(config.WORKER_TOKEN),204)
+assert.equal(allowance,1)
+assert.equal((await (await operator()).json()).state,'accepted')
+assert.equal((await (await operator()).json()).state,'locked')
+assert.equal(deliveries,4)
 allowance=1
 Object.assign(config,{WHATSAPP_ENABLED:'true',KAPSO_PRODUCTION_APPROVED:'true'})
 assert.equal(await run(config.WORKER_TOKEN),204)
 assert.equal(allowance,1)
 config.KAPSO_CONTROLLED_TEST='false'
+assert.equal((await operator()).status,403)
 assert.equal((await (await manual('send')).json()).state,'locked')
 assert.equal((await (await manual('status')).json()).state,'active')
 assert.equal(await run(config.WORKER_TOKEN),204)
 assert.equal(await run(config.WORKER_TOKEN),204)
-assert.equal(deliveries,4)
+assert.equal(deliveries,5)
 console.log('PASS local authenticated account, connection, worker gating, fixed recipient, budget and ambiguous result fixtures')

@@ -13,7 +13,12 @@ createRoot(document.getElementById('root')).render(<PhonePreferences/>)
 const db=`
 let nextDigits='',info={state:'paused',connected:false,renewal:true,trial:true,cutoff:true,lead:null,time:null}
 const base={select(){return this},eq(key){return key==='state'?{...this,upcoming:true}:this},in(){return this},order(){return this},
- limit(){return {data:this.upcoming&&info.connected?[{id:'fixture',reason:'trial',state:'pending',scheduled_at:'2030-01-03T10:00:00Z'}]:[]}}}
+ limit(){
+   const row={id:'fixture',reason:'trial',state:'pending',scheduled_at:'2030-01-03T10:00:00Z',subscriptions:{name:'Example trial'}}
+   if(!info.connected)return {data:[]}
+   if(this.upcoming)return {data:[row]}
+   return {data:[null,'delivered','failed'].map((delivery_status,i)=>({...row,id:'history'+i,state:'sent',delivery_status}))}
+ }}
 export function getSupabase(){return {from:()=>base,functions:{async invoke(name,{body}){
  if(body.action==='begin'){
    window.fixtureVerified=false
@@ -25,6 +30,8 @@ export function getSupabase(){return {from:()=>base,functions:{async invoke(name
  if(body.action==='disconnect')info={...info,connected:false}
  if(info.pending && window.fixtureVerified)info={...info,pending:false,connected:true,confirmation:'unique',digits:nextDigits,times:{fixture:{zone:'Asia/Kolkata',custom:false}}}
  if(body.action==='schedule')return {data:{state:body.job==='fixture'&&body.when==='2030-01-02T11:00'?'saved':'invalid_time'}}
+ if(window.fixtureMode==='ready')return {data:{...info,state:'ready',job:'fixture'}}
+ if(window.fixtureMode==='active')return {data:{...info,state:'active',remaining:2}}
  return {data:{...info}}
 }}}}
 `
@@ -72,6 +79,22 @@ try{
    await page.getByText('Connected · •••• '+phone.slice(-4)).waitFor()
    assert.equal(await overflow(),false)
    assert.equal(await page.getByRole('button',{name:'Test reminder'}).isDisabled(),true)
+   for(const label of ['Scheduled · sending paused','Accepted · awaiting delivery','Delivered','Failed']){
+     await page.getByText(label,{exact:true}).waitFor()
+   }
+   await page.evaluate(()=>{window.fixtureMode='ready'})
+   await click('Refresh status')
+   await page.getByText('Ready for test',{exact:true}).waitFor()
+   await click('Test reminder')
+   await page.getByText(/reminder for Example trial/).waitFor()
+   await click('Cancel')
+   await page.evaluate(()=>{window.fixtureMode='active'})
+   await click('Refresh status')
+   await page.getByText('Scheduled',{exact:true}).waitFor()
+   await page.getByText(/Active · 2 attempts left/).waitFor()
+   await page.evaluate(()=>{window.fixtureMode='paused'})
+   await click('Refresh status')
+   await page.getByText('Scheduled · sending paused',{exact:true}).waitFor()
    await click('Change date and time')
    await page.getByLabel(/Reminder date and time/).fill('2030-01-02T11:00')
    assert.equal(await overflow(),false)

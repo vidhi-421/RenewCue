@@ -14,7 +14,7 @@ globalThis.fetch=async(url,options)=>{
  if(url.includes('message_templates'))return Response.json({data:['renewal','cutoff','trial'].map(k=>({name:k+'_reminder',category:'UTILITY',status:'APPROVED',language:'en',components:[{type:'BODY',text:'{{1}} on {{2}}'}]}))})
  if(url.includes('/phone_numbers?'))return Response.json({data:[{id:'12345678',display_phone_number:'+1 202 555 0100'}]})
  const body=JSON.parse(options.body)
- if(url.endsWith('wa_manage')){
+ if(url.endsWith('wa_control')){
    assert.equal(body.account_id,uid)
    if(body.operation==='begin'){
      assert.match(body.payload.digest,/^[a-f0-9]{64}$/)

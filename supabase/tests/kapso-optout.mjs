@@ -9,13 +9,13 @@ globalThis.fetch=async(url,options)=>{
    assert.equal(payload.mid,'test-id')
    assert.equal(payload.status_value,'delivered')
  }else{
-   assert.ok(url.endsWith('/wa_inbound'))
+   assert.ok(url.endsWith('/wa_receive'))
    assert.equal(payload.sender,'+919999999999')
    if(!patches)assert.equal(payload.challenge,null)
    else assert.match(payload.challenge,/^[0-9a-f]{64}$/)
  }
  patches++
- return new Response(null,{status:204})
+ return url.endsWith('/wa_receive')?Response.json(payload.challenge?'connected':'stopped'):new Response(null,{status:204})
 }
 await import('../functions/whatsapp-webhook/index.js')
 const body=JSON.stringify({object:'whatsapp_business_account',entry:[{id:'123',changes:[{value:{metadata:{phone_number_id:'456'},messages:[{type:'text',from:'919999999999',text:{body:'STOP'}}]}}]}]})

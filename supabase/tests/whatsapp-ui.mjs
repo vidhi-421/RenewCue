@@ -12,7 +12,8 @@ createRoot(document.getElementById('root')).render(<PhonePreferences/>)
 `
 const db=`
 let nextDigits='',info={state:'paused',connected:false,renewal:true,trial:true,cutoff:true,lead:null,time:null}
-const base={select(){return this},eq(){return this},in(){return this},order(){return this},limit(){return {data:[]}}}
+const base={select(){return this},eq(key){return key==='state'?{...this,upcoming:true}:this},in(){return this},order(){return this},
+ limit(){return {data:this.upcoming&&info.connected?[{id:'fixture',reason:'trial',state:'pending',scheduled_at:'2030-01-03T10:00:00Z'}]:[]}}}
 export function getSupabase(){return {from:()=>base,functions:{async invoke(name,{body}){
  if(body.action==='begin'){
    window.fixtureVerified=false
@@ -22,7 +23,8 @@ export function getSupabase(){return {from:()=>base,functions:{async invoke(name
  }
  if(body.action==='preferences')info={...info,trial:body.trial}
  if(body.action==='disconnect')info={...info,connected:false}
- if(info.pending && window.fixtureVerified)info={...info,pending:false,connected:true,confirmation:'unique',digits:nextDigits}
+ if(info.pending && window.fixtureVerified)info={...info,pending:false,connected:true,confirmation:'unique',digits:nextDigits,times:{fixture:{zone:'Asia/Kolkata',custom:false}}}
+ if(body.action==='schedule')return {data:{state:body.job==='fixture'&&body.when==='2030-01-02T11:00'?'saved':'invalid_time'}}
  return {data:{...info}}
 }}}}
 `
@@ -70,6 +72,11 @@ try{
    await page.getByText('Connected · •••• '+phone.slice(-4)).waitFor()
    assert.equal(await overflow(),false)
    assert.equal(await page.getByRole('button',{name:'Test reminder'}).isDisabled(),true)
+   await click('Change date and time')
+   await page.getByLabel(/Reminder date and time/).fill('2030-01-02T11:00')
+   assert.equal(await overflow(),false)
+   await click('Save time')
+   await page.getByText(/Timing saved/).waitFor()
    await page.getByRole('switch',{name:'Trial expiry'}).click()
    await click('Save preferences')
    await page.getByText(/Preferences saved/).waitFor()

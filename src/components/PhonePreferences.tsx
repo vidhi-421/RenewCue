@@ -10,7 +10,13 @@ const countries = [
   ["94","Sri Lanka"],["92","Pakistan"],["","Other"],
 ];
 type Preferences = {renewal:boolean;trial:boolean;cutoff:boolean;lead:number|null;time:string|null};
-type Status = Preferences & {connected:boolean;digits?:string;pending:boolean;state:string;job?:string;remaining?:number};
+type Status = Preferences & {connected:boolean;digits?:string;pending:boolean;state:string;job?:string;remaining?:number;
+  issue?:string;expires?:string;times?:Record<string,{zone:string;custom:boolean}>};
+const issues:Record<string,string>={
+  expired:"The confirmation expired. Connect again to get a fresh message.",
+  already_linked:"This number is linked to another account. Disconnect it there first.",
+  sender_mismatch:"Send the original message from the number you entered, or cancel and correct it."
+};
 type Job = {id:string;subscription_id:string;reason:keyof typeof reasons;scheduled_at:string;state:string;delivery_status:string|null};
 
 async function request(action:string, fields:object={}) {
@@ -24,6 +30,8 @@ export function PhonePreferences() {
   const available=import.meta.env.VITE_WHATSAPP_READY==="true"&&!settings.demoProfile;
   const [info,setInfo]=useState<Status|null>(null);
   const [jobs,setJobs]=useState<Job[]>([]);
+  const [historyError,setHistoryError]=useState(false);
+  const [timing,setTiming]=useState({job:"",when:""});
   const [code,setCode]=useState("91");
   const [number,setNumber]=useState("");
   const [consent,setConsent]=useState(false);
@@ -39,7 +47,7 @@ export function PhonePreferences() {
   const pending=useRef("");
   const refresh=()=>reload(i=>i+1);
   useEffect(()=>{
-    if(!available)return;
+    if(!available||busy)return;
     let live=true;
     async function load(){
       const db=getSupabase();
@@ -49,19 +57,20 @@ export function PhonePreferences() {
         base().in("state",["sent","failed","processing"]).order("scheduled_at",{ascending:false}).limit(10)
       ]);
       if(!live)return;
-      if(upcoming.error||history.error||typeof status.connected!=="boolean")throw Error();
-      const rows=[...upcoming.data,...history.data] as unknown as Job[];
+      if(typeof status.connected!=="boolean")throw Error();
+      setHistoryError(!!(upcoming.error||history.error));
+      const rows=[...(upcoming.data??[]),...(history.data??[])] as unknown as Job[];
       if(status.job&&!rows.some(row=>row.id===status.job)){
         const exact=await base().eq("id",status.job).maybeSingle();
         if(!live)return;
-        if(exact.error)throw exact.error;
+        if(exact.error)setHistoryError(true);
         if(exact.data)rows.unshift(exact.data as unknown as Job);
       }
       setJobs(rows);setInfo(status);fail(false);
       if(!status.pending){
         if(pending.current){
           const matched=status.connected&&status.confirmation===pending.current;
-          tell(matched?"Number confirmed. Review the services enabled below.":"New connection not confirmed. Check your number and try again.");
+          tell(matched?"Number confirmed. Review the services enabled below.":status.issue?"":"New connection not confirmed. Check your number and try again.");
           pending.current="";edit(false);setNumber("");setConsent(false);setPrefs(null);
           if(matched){track("");confirm("")}
         }
@@ -75,14 +84,19 @@ export function PhonePreferences() {
     }
     void load().catch(()=>{if(live){fail(true);setInfo(null);tell("Could not load WhatsApp. Refresh status or sign in again.")}});
     return ()=>{live=false};
-  },[available,revision]);
+  },[available,revision,busy]);
   useEffect(()=>{
     if(!available)return;
-    const check=()=>{if(!busy)refresh()};
+    const check=()=>{if(!busy&&!document.hidden)refresh()};
     window.addEventListener("focus",check);
-    const timers=(link||attempt?[3000,8000,18000,35000]:[]).map(ms=>window.setTimeout(check,ms));
-    return ()=>{window.removeEventListener("focus",check);timers.forEach(window.clearTimeout)};
-  },[available,busy,link,attempt]);
+    document.addEventListener("visibilitychange",check);
+    const waiting=info?.pending||link;
+    const timers=(waiting||attempt?[3000,8000,18000,35000]:[]).map(ms=>window.setTimeout(check,ms));
+    const later=waiting?window.setInterval(check,45000):undefined;
+    const expiry=info?.pending&&info.expires?window.setTimeout(check,Math.max(1500,Date.parse(info.expires)-Date.now()+500)):undefined;
+    return ()=>{window.removeEventListener("focus",check);document.removeEventListener("visibilitychange",check);
+      timers.forEach(window.clearTimeout);window.clearInterval(later);window.clearTimeout(expiry)};
+  },[available,busy,link,attempt,info?.pending,info?.expires]);
   const candidate=jobs.find(j=>j.id===info?.job&&j.state==="pending");
   const serviceName=(j:Job)=>services.find(s=>s.id===j.subscription_id)?.name??"Service";
   const ready=info?.connected&&info.state==="ready"&&candidate&&!attempt&&!info.pending;
@@ -98,6 +112,11 @@ export function PhonePreferences() {
           tell("Could not open a secure WhatsApp connection. Try again later.");return
         }
         setLink(result.link);pending.current=result.ticket;
+      }else if(action==="schedule"){
+        if(result.state==="saved"){
+          setTiming({job:"",when:""});
+          tell("Timing saved. The schedule updates on the next minute tick.");
+        }else tell(result.state==="invalid_time"?"Choose a valid future time before the event.":"This reminder changed. Refresh its schedule.");
       }else if(action==="send"){
         tell(result.state==="accepted"?"Accepted by Kapso. Waiting for delivery.":result.state==="failed"?"Provider rejected the reminder.":
           result.state==="locked"?"No attempt made. Eligibility changed.":"Outcome unknown. Check history before retrying.");
@@ -126,15 +145,33 @@ export function PhonePreferences() {
     const rows=jobs.filter(j=>(j.state==="pending")===upcoming);
     return <div className="wa-block"><h4>{upcoming?"Upcoming reminders":"Delivery history"}</h4>
       {!rows.length&&<p>{upcoming?"No upcoming WhatsApp reminders.":"No delivery attempts yet."}</p>}
-      {rows.map(j=><div className="wa-row" key={j.id}><div><strong>{serviceName(j)}</strong> · {reasons[j.reason]}
-        <div>{new Date(j.scheduled_at).toLocaleString(undefined,{timeZone:settings.timezone,timeZoneName:"short"})}</div></div>
-        <span>{j.delivery_status??(j.state==="sent"?"Accepted":j.state==="pending"?info?.state==="active"?"Scheduled":"Paused":j.state==="processing"?"Sending":"Failed or unconfirmed")}</span>
-      </div>)}</div>
+      {rows.map(j=>{
+        const event=info?.times?.[j.id];
+        return <div key={j.id}><div className="wa-row"><div><strong>{serviceName(j)}</strong> · {reasons[j.reason]}
+          <div>{new Date(j.scheduled_at).toLocaleString(undefined,{timeZone:event?.zone??settings.timezone,timeZoneName:"short"})}</div></div>
+          <span>{j.delivery_status??(j.state==="sent"?"Accepted":j.state==="pending"?info?.state==="active"?"Scheduled":"Paused":j.state==="processing"?"Sending":"Failed or unconfirmed")}</span>
+        </div>
+        {upcoming&&event&&(timing.job!==j.id?
+          <button disabled={busy} onClick={()=>setTiming({job:j.id,when:""})}>Change date and time</button>:
+          <div className="grid min-w-0 gap-2">
+            <label>Reminder date and time · {event.zone}
+              <input className="block w-full min-w-0 rounded-lg border border-line bg-white p-2" type="datetime-local" value={timing.when}
+                onChange={e=>setTiming({job:j.id,when:e.target.value})}/></label>
+            <div className="flex flex-wrap gap-2">
+              <button disabled={busy||!timing.when} onClick={()=>run("schedule",timing)}>Save time</button>
+              {event.custom&&<button disabled={busy} onClick={()=>run("schedule",{job:j.id,when:null})}>Use default</button>}
+              <button onClick={()=>setTiming({job:"",when:""})}>Cancel</button>
+            </div>
+          </div>)}
+        </div>
+      })}</div>
   };
   return <section className="rc-channel wa-panel my-3" aria-label="WhatsApp">
     <header><h3>WhatsApp</h3><span>{!available?"Unavailable":failure?"Unavailable":!info?"Checking…":info.pending?"Awaiting confirmation":connected?"Connected · •••• "+info.digits:"Disconnected"}</span></header>
     {settings.demoProfile?<button onClick={goSignIn}>Sign in to connect WhatsApp</button>:!available?<p>WhatsApp is unavailable.</p>:<>
       {info&&<>
+        {info.issue&&issues[info.issue]&&<p role="alert">{issues[info.issue]}</p>}
+        {historyError&&<p role="alert">Could not load all reminder records. Refresh status to retry.</p>}
         {connected&&<div className="wa-row"><p>Delivery · {info.state==="active"?"Active · "+info.remaining+" attempts left":ready?"One test available":"Paused"}</p>
           <div className="flex flex-wrap gap-2">{!editing&&!info.pending&&<button disabled={busy} onClick={()=>{edit(true);tell("");confirm("")}}>Edit number</button>}
           <button disabled={busy} onClick={()=>confirm("disconnect")}>Disconnect</button></div></div>}

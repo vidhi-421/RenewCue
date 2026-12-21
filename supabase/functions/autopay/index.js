@@ -68,8 +68,13 @@ Deno.serve(async request => {
       const {id}=await session.json()
       const input=await request.json().catch(()=>null)
       const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
-      if(!uuid.test(id)||!['status','send','begin','disconnect','cancel','preferences'].includes(input?.action))return reply('invalid',400)
-      const manage=(payload={})=>rpc('wa_manage',{account_id:id,operation:input.action,payload})
+      if(!uuid.test(id)||!['status','send','begin','disconnect','cancel','preferences','schedule'].includes(input?.action))return reply('invalid',400)
+      const manage=(payload={})=>rpc('wa_control',{account_id:id,operation:input.action,payload})
+      if(input.action==='schedule'){
+        if(!uuid.test(input.job)||(input.when!==null&&!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(input.when)))return reply('invalid',400)
+        const result=await manage({job:input.job,when:input.when})
+        return reply(result.error??result.state)
+      }
       if(input.action==='begin'){
         if(!configured)return reply('unavailable')
         if(input.consent!==true||typeof input.phone!=='string'||!/^\+[1-9]\d{7,14}$/.test(input.phone)||
@@ -81,7 +86,7 @@ Deno.serve(async request => {
           const number=await businessPhone(key,waba,sender)
           return reply('pending',200,{ticket:info.ticket,link:'https://wa.me/'+number+'?text='+encodeURIComponent('Connect my WhatsApp to RenewCue: '+code)})
         }catch{
-          await rpc('wa_manage',{account_id:id,operation:'cancel',payload:{}})
+          await rpc('wa_control',{account_id:id,operation:'cancel',payload:{}})
           return reply('unavailable')
         }
       }

@@ -45,17 +45,30 @@ for (const [reason,field] of [['trial','trial_end'],['cutoff','cutoff']]){
 assert.equal((await db.query("select count(*)::int n from reminder_jobs where channel='whatsapp'")).rows[0].n,3)
 await db.exec(fs.readFileSync('supabase/migrations/20261221000100_kapso_automation.sql','utf8'))
 await db.exec(fs.readFileSync('supabase/migrations/20261222000100_whatsapp_number_change.sql','utf8'))
+await db.exec(fs.readFileSync('supabase/migrations/20261223000100_whatsapp_confirmation.sql','utf8'))
 const second='22222222-2222-4222-8222-222222222222'
 const n1='+15555550123',n2='+919999999999'
-const admin=async (owner,operation='status',payload={})=>(await db.query('select wa_manage($1,$2,$3) j',[owner,operation,JSON.stringify(payload)])).rows[0].j
+const admin=async (owner,operation='status',payload={})=>(await db.query('select wa_control($1,$2,$3) j',[owner,operation,JSON.stringify(payload)])).rows[0].j
 const connect=(owner,phone,digest)=>admin(owner,'begin',{phone,digest,consent:true})
-const inbound=(phone,hash=null)=>db.query('select wa_inbound($1,$2)',[phone,hash])
+const inbound=async(phone,hash=null)=>(await db.query('select wa_receive($1,$2) result',[phone,hash])).rows[0].result
 const take=async(owner=null,job=null,reserve=true)=>(await db.query('select wa_claim($1,$2,$3) j',[owner,job,reserve])).rows[0].j
 const h='a'.repeat(64),h2='b'.repeat(64)
 await db.exec(`insert into auth.users(id) values ('${second}');
 insert into profiles(user_id,full_name,timezone) values ('${second}','Other','Asia/Kolkata');
 insert into user_preferences(user_id,language,lead_days) values ('${second}','english',1) on conflict do nothing;`)
 assert.equal((await admin(uid)).connected,false)
+await db.exec('begin')
+const issued=await connect(second,n1,h2)
+assert.equal(await inbound(n2,h2),'sender_mismatch')
+assert.equal((await admin(second)).issue,'sender_mismatch')
+assert.equal((await admin(second)).pending,true)
+assert.equal(await inbound(n1,h2),'connected')
+assert.equal((await admin(second)).confirmation,issued.ticket)
+assert.equal((await admin(second)).connected,true)
+assert.equal(await inbound(n1,h2),'unknown_or_replayed')
+assert.equal((await admin(uid)).connected,false)
+assert.equal((await db.query("select count(*)::int n from subscriptions where user_id=$1",[second])).rows[0].n,0)
+await db.exec('rollback')
 await assert.rejects(connect(second,'bad',h))
 await assert.rejects(admin(second,'begin',{phone:n2,digest:h}))
 await connect(uid,n1,h)
@@ -64,11 +77,12 @@ assert.equal((await admin(uid)).connected,false)
 await inbound(n1,h)
 assert.equal((await admin(uid)).connected,true)
 await connect(second,n1,h2)
-await inbound(n1,h2)
+assert.equal(await inbound(n1,h2),'already_linked')
+assert.equal((await admin(second)).issue,'already_linked')
 assert.equal((await admin(second)).connected,false)
 await connect(second,n2,h2)
 await db.exec("update renewcue_private.wa_challenges set issued=now()-interval '11 minutes'")
-await inbound(n2,h2)
+assert.equal(await inbound(n2,h2),'expired')
 assert.equal((await admin(second)).connected,false)
 await connect(second,n2,h2)
 await inbound(n2,h2)
@@ -83,6 +97,19 @@ await db.exec('select renewcue_private.tick()')
 const jobs=async()=>(await db.query("select id,reason,to_char(scheduled_at at time zone 'Asia/Kolkata','HH24:MI') as localtime from reminder_jobs where user_id=$1 and channel='whatsapp' and state='pending'",[second])).rows
 assert.equal((await jobs()).length,2)
 assert.equal((await jobs())[0].localtime,'08:15')
+await db.exec('begin')
+const selected=(await jobs())[0]
+assert.equal((await admin(second)).times[selected.id].zone,'Asia/Kolkata')
+const when=(await db.query(`select to_char((now()+interval '2 minutes') at time zone 'Asia/Kolkata','YYYY-MM-DD"T"HH24:MI') val`)).rows[0].val
+assert.equal((await admin(uid,'schedule',{job:selected.id,when})).error,'changed')
+assert.equal((await admin(second,'schedule',{job:selected.id,when:'2099-01-01T00:00'})).error,'invalid_time')
+assert.equal((await admin(second,'schedule',{job:selected.id,when})).state,'saved')
+await db.exec('select renewcue_private.tick();select renewcue_private.tick()')
+const updated=(await jobs()).find(r=>r.reason===selected.reason)
+assert.equal(updated.localtime,when.slice(-5))
+assert.equal((await admin(second)).times[updated.id].custom,true)
+assert.equal((await admin(second,'schedule',{job:updated.id,when:null})).state,'saved')
+await db.exec('rollback')
 await db.exec(`update renewcue_private.wa_pool set remaining=5,micro_usd=10000,expires=now()+interval '1 day';
  insert into renewcue_private.wa_funds select user_id,phone_e164,verified_at,1,1400,1400,now()+interval '1 day','test',null from phone_verifications`)
 const id=(await admin(second)).job

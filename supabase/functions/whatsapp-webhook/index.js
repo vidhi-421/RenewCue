@@ -28,11 +28,15 @@ Deno.serve(async request=>{
     const match=/^Connect my WhatsApp to RenewCue: ([0-9a-f]{32})$/.exec(text)
     if(!match&&!/^(stop|unsubscribe|बंद)$/i.test(text))continue
     const key=env('SUPABASE_SERVICE_ROLE_KEY')
-    const response=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/wa_inbound',{
+    const response=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/wa_receive',{
       method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
       body:JSON.stringify({sender:'+'+message.from,challenge:match?await challengeDigest(match[1]):null}),
       redirect:'error',signal:AbortSignal.timeout(4000)})
     if(!response.ok)return new Response(null,{status:503})
+    const outcome=await response.json()
+    if(!['connected','stopped','sender_mismatch','expired','already_linked','invalid','unknown_or_replayed'].includes(outcome))
+      return new Response(null,{status:503})
+    console.info('WhatsApp ownership outcome',outcome)
    }
    for(const s of value.statuses??[]){
 

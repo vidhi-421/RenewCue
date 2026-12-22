@@ -280,6 +280,30 @@
 .rc-dashboard :focus-visible {outline:2px solid #6B7280;outline-offset:2px}
 .rc-dashboard button {overflow-wrap:anywhere}
 
+/* The dashboard shares its shell and navigation with other routes. */
+.rc-home { background-color: #f0f0ee; }
+.rc-home > :is(nav, .sticky), .rc-home .rc-dashboard {
+  --color-canvas: #f0f0ee;
+  --color-primary: #292929;
+  --color-primary-hover: #41413f;
+  --color-primary-press: #171717;
+  --color-title: #222222;
+  --color-ink: #222222;
+  --color-muted: #494947;
+  --color-line: #d0d0cd;
+  --color-lavender: #e0e0dd;
+  --color-lavender-strong: #d4d4d0;
+}
+.rc-home .rc-dashboard {
+  --dashboard-panel: #e0e0dd;
+  --dashboard-highlight: #d4d4d0;
+  background-color: var(--color-canvas);
+  box-shadow: 0 0 0 100vmax var(--color-canvas);
+  color: var(--color-muted);
+  accent-color: var(--color-primary);
+}
+.rc-home .rc-dashboard :focus-visible { outline-color: var(--color-primary); }
+
 /* Account integrations */
 .rc-channel {
   display: grid; gap: .8rem; min-width: 0; justify-items: start;

@@ -35,7 +35,7 @@ function Shell() {
 
   const full = FULL_SCREEN.has(route.name);
   return (
-    <div className="min-h-dvh bg-canvas text-ink">
+    <div className={cx("min-h-dvh bg-canvas text-ink", route.name === "dashboard" && "rc-home")}>
       <NavRail />
       {!full && <MobileTopBar />}
       <main

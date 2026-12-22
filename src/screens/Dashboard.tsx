@@ -246,7 +246,7 @@ export function Dashboard() {
   const dateLabel = (d: string) => fmtDay(d) + ", " + d.slice(0, 4);
   return (
     <div className="rc-dashboard @container text-sm tabular-nums">
-      {settings.demoProfile && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] py-2 text-xs"><span>Guest preview · Sample data · Changes reset on refresh</span><button className="font-semibold underline" onClick={goSignIn}>Sign in for private data</button></div>}
+      {settings.demoProfile && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-xs"><span>Guest preview · Sample data · Changes reset on refresh</span><button className="font-semibold underline" onClick={goSignIn}>Sign in for private data</button></div>}
       <header className="flex items-center gap-4 py-5">
         <h1 className="mr-auto text-2xl tracking-tight sm:text-[28px]">
           {reminders ? "Reminders" : calendar ? "Calendar" : "Dashboard"}
@@ -284,7 +284,7 @@ export function Dashboard() {
           <p className="text-[13px]">{fmtLong(TODAY)}</p>
         </div>
         <button
-          className="flex items-center gap-2 rounded-lg bg-[#111827] px-4 py-3 text-[13px] text-white hover:bg-[#374151]"
+          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-[13px] text-white hover:bg-primary-hover"
           onClick={() => openSheet({ kind: "add", tab: "manual" })}
         >
           <IconPlus size={17} />
@@ -296,7 +296,7 @@ export function Dashboard() {
         <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <button
-              className="inline-flex items-center gap-2 rounded-lg bg-[#374151] px-3 py-2 text-white transition hover:bg-[#111827] active:scale-95"
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-white transition hover:bg-primary-hover active:scale-95"
               onClick={() => openCue(services[0]?.id ?? "global")}
             >
               <IconMic size={18} />
@@ -321,19 +321,19 @@ export function Dashboard() {
                     setCategory("");
                   }
                 }}
-                className="min-w-0 rounded-xl bg-[#374151] p-4 text-left text-white transition first:bg-[#111827] hover:-translate-y-0.5 aria-expanded:ring-2 aria-expanded:ring-[#6B7280] aria-expanded:ring-offset-2"
+                className="min-w-0 rounded-xl bg-(--dashboard-panel) p-4 text-left text-title transition first:bg-(--dashboard-highlight) hover:-translate-y-0.5 aria-expanded:ring-2 aria-expanded:ring-primary aria-expanded:ring-offset-2"
               >
-                <span className="flex items-center justify-between gap-1 text-[13px] text-[#E5E7EB]">
+                <span className="flex items-center justify-between gap-1 text-[13px] text-muted">
                   {label}
                   <Icon size={16} />
                 </span>
                 <span className="my-2 block text-xl font-semibold">{value}</span>
-                <span className="text-xs text-[#D1D5DB]">{note}</span>
+                <span className="text-xs text-muted">{note}</span>
               </button>
             ))}
           </div>
           {focus >= 0 && (
-            <section className="mt-3 space-y-2 rounded-lg border bg-white p-4">
+            <section className="mt-3 space-y-2 rounded-lg border border-line bg-white p-4">
               <h3>{stats[focus].label}</h3>
               {focus === 1
                 ? week.length
@@ -428,7 +428,7 @@ export function Dashboard() {
           <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg mr-auto">My subscriptions</h2>
             <button
-              className="rounded-lg border bg-white px-3 py-2"
+              className="rounded-lg border border-line bg-white px-3 py-2"
               onClick={() => navigate({ name: "calendar" })}
             >
               Payment calendar
@@ -443,7 +443,7 @@ export function Dashboard() {
               className="min-w-0 w-full @min-[570px]:w-48 rounded-lg border border-line bg-white px-3 py-2 text-[13px]"
             />
             <select
-              className="rounded-lg border p-2"
+              className="rounded-lg border border-line p-2"
               aria-label="Subscription status"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -455,7 +455,7 @@ export function Dashboard() {
               ))}
             </select>
             <select
-              className="max-w-full rounded-lg border p-2"
+              className="max-w-full rounded-lg border border-line p-2"
               aria-label="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}

@@ -34,7 +34,7 @@ export function ExpenseCurve() {
         return (
           <button
             key={c.id + c.date}
-            className="flex w-full items-center justify-between gap-3 border-t border-white/15 py-2 text-left hover:underline"
+            className="flex w-full items-center justify-between gap-3 border-t border-line py-2 text-left hover:underline"
             onClick={() => navigate({ name: "detail", id: s.id, from: "services" })}
           >
             <span>
@@ -54,19 +54,19 @@ export function ExpenseCurve() {
   return (
     <>
       <section
-        className="rounded-xl bg-[#374151] p-4 text-white sm:p-6"
+        className="rounded-xl bg-(--dashboard-panel) p-4 text-ink sm:p-6"
         aria-label="Expense forecast"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 style={{ color: "white" }} className="text-lg">
+            <h2 className="text-lg">
               Expense forecast
             </h2>
-            <p className="text-[#D1D5DB]">
+            <p className="text-muted">
               Scheduled amounts by day · {fmtDay(TODAY)} – {fmtDay(day(days - 1))}
             </p>
           </div>
-          <div className="flex gap-1 rounded-lg bg-[#111827] p-1">
+          <div className="flex gap-1 rounded-lg bg-(--dashboard-highlight) p-1">
             {[7, 30, 90, 365].map((n) => (
               <button
                 key={n}
@@ -75,7 +75,7 @@ export function ExpenseCurve() {
                   setDays(n);
                   setFocus("");
                 }}
-                className="rounded-md px-2.5 py-2 aria-pressed:bg-white aria-pressed:text-[#111827]"
+                className="rounded-md px-2.5 py-2 aria-pressed:bg-primary aria-pressed:text-white"
               >
                 {n}d
               </button>
@@ -87,7 +87,7 @@ export function ExpenseCurve() {
             <button
               key={c}
               aria-pressed={currency === c}
-              className="border-b-2 border-transparent py-1 text-lg text-[#D1D5DB] aria-pressed:border-white aria-pressed:text-white"
+              className="border-b-2 border-transparent py-1 text-lg text-muted aria-pressed:border-primary aria-pressed:text-ink"
               onClick={() => setUnit(c)}
             >
               {c} {fmtMoney(result.totals[c], c)}
@@ -104,12 +104,12 @@ export function ExpenseCurve() {
                 className="size-full"
               >
                 {[16, 54, 92, 130].map((n) => (
-                  <path key={n} d={"M0 " + n + "H600"} stroke="#6B7280" strokeDasharray="4 4" />
+                  <path key={n} d={"M0 " + n + "H600"} stroke="#b9b9b5" strokeDasharray="4 4" />
                 ))}
                 <polyline
                   points={Array.from({ length: days }, (_, i) => x(i) + "," + y(day(i))).join(" ")}
                   fill="none"
-                  stroke="white"
+                  stroke="var(--color-primary)"
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -128,11 +128,11 @@ export function ExpenseCurve() {
                   }}
                   className="absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full aria-pressed:ring-1"
                 >
-                  <span className="size-2 rounded-full bg-white" />
+                  <span className="size-2 rounded-full bg-primary" />
                 </button>
               ))}
             </div>
-            <div className="mt-3 rounded-lg bg-[#111827] px-3 py-1" aria-live="polite">
+            <div className="mt-3 rounded-lg bg-canvas px-3 py-1" aria-live="polite">
               {rows(selected)}
             </div>
             <details className="mt-3">
@@ -146,12 +146,12 @@ export function ExpenseCurve() {
           <p>No known charges in this period.</p>
         )}
         {!!result.omitted.length && (
-          <p className="mt-2 text-[#D1D5DB]">
+          <p className="mt-2 text-muted">
             {result.omitted.length} excluded for incomplete billing details.
           </p>
         )}
       </section>
-      <details className="rounded-lg border border-[#E5E7EB] bg-white p-4">
+      <details className="rounded-lg border border-line bg-white p-4">
         <summary className="cursor-pointer font-semibold">Simulate savings</summary>
         <p className="my-2">
           Assumes unchanged prices and no cancellation fees. No subscriptions will change.

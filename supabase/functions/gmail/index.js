@@ -1,10 +1,11 @@
+import { isAppOrigin } from '../_shared/origins.mjs'
 import { fetchPage, scanStatus, ownerPath, scanStore, runScan } from "../_shared/gmail-scan.mjs";
 import { authorization, exchange, seal, unseal } from "../_shared/gmail.mjs";
 import { vault, keyBytes, disconnect } from "../_shared/mail-store.mjs";
 const env = (k) => Deno.env.get(k);
 Deno.serve(async (req) => {
   const requested = req.headers.get("origin");
-  const origin = requested && [env("APP_ORIGIN"),env("GMAIL_APP_ORIGIN")].includes(requested)
+  const origin = isAppOrigin(requested, env)
     ? requested : "";
   const headers = {
     "Access-Control-Allow-Origin": origin,

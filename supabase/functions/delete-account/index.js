@@ -1,10 +1,12 @@
+import {serverpodOrigin} from '../_shared/origins.mjs'
 import {disconnect} from '../_shared/mail-store.mjs'
 const env = key => Deno.env.get(key)
 Deno.serve(async request => {
   const origin = request.headers.get('origin')
-  const headers = {'Access-Control-Allow-Origin': env('APP_ORIGIN') ?? '', 'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info', 'Access-Control-Allow-Methods':'POST,OPTIONS', 'Vary':'Origin'}
+  const allowed = origin === serverpodOrigin ? serverpodOrigin : env('APP_ORIGIN')
+  const headers = {'Access-Control-Allow-Origin': allowed ?? '', 'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info', 'Access-Control-Allow-Methods':'POST,OPTIONS', 'Vary':'Origin'}
   const reply = status => new Response(null,{status,headers})
-  if (origin && origin !== env('APP_ORIGIN')) return reply(403)
+  if (origin && origin !== allowed) return reply(403)
   if (request.method === 'OPTIONS') return reply(204)
   if (request.method !== 'POST') return reply(405)
   const disposableId = env('ACCOUNT_DELETION_TEST_USER_ID')

@@ -1,0 +1,13 @@
+.dart_tool/
+build/
+!web/**
+config/development.yaml
+config/production.yaml
+config/passwords.yaml
+.env*
+*.zip
+*.pem
+*.key
+*.db*
+*.sqlite*
+*.log

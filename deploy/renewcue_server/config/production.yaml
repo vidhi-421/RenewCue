@@ -1,0 +1,10 @@
+apiServer:
+  port: 8080
+  publicHost: renewcue.api.serverpod.space
+  publicPort: 443
+  publicScheme: https
+webServer:
+  port: 8082
+  publicHost: renewcue.serverpod.space
+  publicPort: 443
+  publicScheme: https

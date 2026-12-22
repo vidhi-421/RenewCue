@@ -2,7 +2,9 @@
 
 Stay ahead of AutoPay charges, avoid unwanted deductions, and save money with timely, automated WhatsApp reminders.
 
-**Project status** · The subscription dashboard is available in demo mode. Automated WhatsApp delivery and Gmail sync are in development.
+**EchoVerse 2026** · The guest dashboard opens with fictional subscriptions. Visitors can explore forecasts, renewals and savings without connecting an account. Private subscriptions, linked mailboxes and WhatsApp preferences require RenewCue sign-in.
+
+**Serverpod Cloud deployment target** · [renewcue.serverpod.space](https://renewcue.serverpod.space/) (public rollout pending verification).
 
 ## Why RenewCue
 
@@ -28,13 +30,21 @@ The screenshots use the fictional demo profile and its fixed calendar date.
 | Subscriptions | Add and edit trials and paid plans, search, sort, track status and choose custom logos. Signed-in accounts now load and save subscriptions through Supabase. Demo changes clear on refresh. | Live persistence verification. Custom icons and owner-editable history currently use subscription source metadata. |
 | Spending | Monthly estimates for known prices, grouped by currency | Persistent reporting |
 | Accounts | Live email confirmation, profile creation, timezone and preferences persistence, and logout verified. Signed-in users can change their password in Settings. | Complete password recovery and repeat-login validation, configure production SMTP |
-| Reminders | Preview English or Hinglish messages and calculate reminders 1, 3 or 7 days ahead. A known cancellation cutoff takes priority. | Scheduled delivery, retries and receipts |
-| WhatsApp | Demo preview and database tables for consent, phone verification, jobs and deliveries | Provider setup, verified opt-in and automated messages |
-| Email | Paste a billing email or upload an EML file and review extracted details | Gmail OAuth, mailbox sync and transactional reminder emails |
+| Reminders | Supabase schedules renewal, trial and cancellation alerts independently of the browser. | Receipt depends on the selected delivery channel. |
+| WhatsApp | Signed inbound number confirmation, consent, delivery history and opt-out | Automated delivery requires an authorized allowance. |
+| Email | Review imported billing emails or connect Gmail for opt-in scans. | Google must allow the OAuth client, account and callback. |
 
 ## Architecture
 
 React 19 and TypeScript power the interface. Vite builds the app and Tailwind CSS 4 supplies the styling. Supabase provides Auth and PostgreSQL with row-level security.
+
+The [Serverpod gateway](deploy/renewcue_server) serves only the generated web directory. It has no database or application endpoints. The browser uses the existing Supabase publishable key. Provider secrets and background workers stay in Supabase. The ChatGPT Sites deployment is independent.
+
+Build with `npm run build:serverpod` using the public Supabase settings below. In `deploy/renewcue_server`, run `dart pub get --enforce-lockfile`, then `dart run bin/main.dart` for a local preview on port 8082. Use `serverpod cloud deploy --wet-run --show-files` to inspect the upload before deploying to the linked project. The production build leaves Gnani disabled.
+
+From the repository root, run `node deploy/check-serverpod.mjs --local` against the preview or omit `--local` to check the public release. The check requires Playwright Core and Chromium and compares the served HTML, Gmail callback, JavaScript and CSS with the local build.
+
+Before accepting private sign-ins, verify control of the host. Append `https://renewcue.serverpod.space/` to Supabase Auth redirects and retain earlier entries. Register `https://renewcue.serverpod.space` and `https://renewcue.serverpod.space/gmail-callback.html` on the existing Google web client. Keep the exact browser origin in the Edge Function allowlist.
 
 - [Application shell](src/App.tsx) and [store](src/store.tsx) handle navigation, session events and the separate demo experience.
 - [Account service](src/lib/services/account.ts) reads and writes profiles and preferences through the [typed Supabase client](src/lib/supabase.ts).
@@ -105,8 +115,6 @@ npx.cmd supabase migration list --linked
 
 Enable Gmail API in Google Cloud. Configure Google Auth Platform branding, audience, authorized domains and test users. Create a Web OAuth client and register the exact deployed callback after implementation. Use Gmail read-only access for message extraction. This is a restricted scope. Public distribution requires Google's applicable verification and server-side handling may require an independent security assessment. Keep the OAuth client secret and refresh-token encryption key outside the browser.
 
-## Roadmap
-
-The next milestones are live account verification, persistent subscription records and two-account isolation tests. Scheduled reminder jobs will follow, with duplicate prevention and suppression for paused or cancelled services. WhatsApp delivery requires provider credentials and user consent. Gmail access will require a separate authorization flow.
+## Brand assets
 
 The searchable catalogue in src/lib/brands.json uses bundled SVGs and app-store image URLs. Remote images request the store CDN without a referrer. Unknown services and unavailable artwork use monograms. Payment type is independent of recognition. See [asset sources and licenses](public/brands/SOURCES.txt).

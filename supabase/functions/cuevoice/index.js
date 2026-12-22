@@ -1,3 +1,4 @@
+import { isAppOrigin } from '../_shared/origins.mjs'
 import { canonicalCommand, instructions } from './actions.mjs'
 import { guardedCall, speechCost, synthesisCost, evonCost } from './budget.mjs'
 const env = name => Deno.env.get(name)
@@ -9,7 +10,7 @@ Deno.serve(async req => {
   const origin = req.headers.get('origin')
   const headers = {'Access-Control-Allow-Origin':origin || '', 'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Vary':'Origin','Cache-Control':'no-store'}
   const reply = (body,status=200) => Response.json(body,{status,headers})
-  if (!origin || ![env('APP_ORIGIN'),env('GMAIL_APP_ORIGIN'),'http://127.0.0.1:8443'].includes(origin)) return reply({},403)
+  if (!isAppOrigin(origin, env) && origin !== 'http://127.0.0.1:8443') return new Response(null, {status:403})
   if (req.method==='OPTIONS') return new Response(null,{headers})
   if (req.method!=='POST') return reply({},405)
   try {

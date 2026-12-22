@@ -1,0 +1,8 @@
+name: renewcue_server
+description: Static web gateway for the RenewCue React application.
+publish_to: none
+version: 1.0.0
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+dependencies:
+  serverpod: 4.2.0

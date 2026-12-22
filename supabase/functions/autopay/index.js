@@ -1,3 +1,4 @@
+import { isAppOrigin } from '../_shared/origins.mjs'
 import { businessPhone, challengeDigest, approvedKapsoTemplates, sendKapsoTemplate, kapsoRequest } from '../_shared/kapso.mjs'
 const env = key => Deno.env.get(key)
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
@@ -55,7 +56,7 @@ Deno.serve(async request => {
     const result=await deliver(job,templates)
     return result.message_id?'accepted':result.failure==='ambiguous'?'unknown':'failed'
   }
-  if(origin && [env('APP_ORIGIN'),env('GMAIL_APP_ORIGIN')].includes(origin)){
+  if(isAppOrigin(origin, env)){
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info',
       'Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store','Vary':'Origin'}
     const reply=(state,code=200,details={})=>Response.json({...details,state},{status:code,headers})

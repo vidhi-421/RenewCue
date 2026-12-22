@@ -1,0 +1,5 @@
+project:
+  projectId: renewcue
+  scripts:
+    pre_deploy: []
+    post_deploy: []

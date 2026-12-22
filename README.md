@@ -4,7 +4,7 @@ Stay ahead of AutoPay charges, avoid unwanted deductions, and save money with ti
 
 **EchoVerse 2026** · The guest dashboard opens with fictional subscriptions. Visitors can explore forecasts, renewals and savings without connecting an account. Private subscriptions, linked mailboxes and WhatsApp preferences require RenewCue sign-in.
 
-**Serverpod Cloud deployment target** · [renewcue.serverpod.space](https://renewcue.serverpod.space/) (public rollout pending verification).
+**[Open RenewCue on Serverpod Cloud](https://renewcue.serverpod.space/)** · Verified in signed-out desktop and mobile browsers. Switch between 7, 30, 90 and 365 days on the dashboard, then open Upcoming or Subscriptions to explore the demo. The Starter instance may take a moment to wake up.
 
 ## Why RenewCue
 
@@ -44,7 +44,7 @@ Build with `npm run build:serverpod` using the public Supabase settings below. I
 
 From the repository root, run `node deploy/check-serverpod.mjs --local` against the preview or omit `--local` to check the public release. The check requires Playwright Core and Chromium and compares the served HTML, Gmail callback, JavaScript and CSS with the local build.
 
-Before accepting private sign-ins, verify control of the host. Append `https://renewcue.serverpod.space/` to Supabase Auth redirects and retain earlier entries. Register `https://renewcue.serverpod.space` and `https://renewcue.serverpod.space/gmail-callback.html` on the existing Google web client. Keep the exact browser origin in the Edge Function allowlist.
+Supabase Auth allows `https://renewcue.serverpod.space/` alongside the existing redirect URLs. The Edge Functions allow only explicitly configured browser origins. New Gmail connections also require `https://renewcue.serverpod.space` and `https://renewcue.serverpod.space/gmail-callback.html` on the existing Google web client. The callback page is public, but completing a connection requires a signed-in user and matching OAuth state.
 
 - [Application shell](src/App.tsx) and [store](src/store.tsx) handle navigation, session events and the separate demo experience.
 - [Account service](src/lib/services/account.ts) reads and writes profiles and preferences through the [typed Supabase client](src/lib/supabase.ts).
@@ -103,17 +103,11 @@ npx.cmd supabase migration repair 20261207000100 --status applied --linked
 npx.cmd supabase migration list --linked
 ```
 
-### WhatsApp Cloud API prerequisites
+### Connected accounts
 
-1. In Meta for Developers, create a business app, select the WhatsApp use case and connect the business portfolio. Under WhatsApp → API Setup, select the test sender and record the WhatsApp Business Account ID and phone number ID.
-2. Add a consenting test recipient and complete Meta's verification. Leave test sending disabled until the account owner authorizes it. For production, register the business phone number, complete business verification as required and configure billing.
-3. In Business Settings, assign the app and WhatsApp account to a system user. Grant messaging access with `whatsapp_business_messaging`. Use `whatsapp_business_management` only for account or template management. Keep the access token, app secret and a random webhook verification token in server-side secrets.
-4. In WhatsApp Manager → Message templates, submit utility templates for renewals, trial endings and cancellation cutoffs. Submit separate priced and unpriced versions in the appropriate languages. Omit unknown deadlines and use the approved template names, parameter order and locale codes. Use an authentication template for verification codes.
-5. Once an HTTPS callback is deployed, set it in WhatsApp → Configuration, verify the challenge and subscribe to the messages field for the business account. Require HMAC-SHA256 validation of the raw body using the app secret before accepting statuses. No callback is deployed by this checkout.
+The production WhatsApp integration uses Kapso, the Supabase reminder worker and a signed webhook. Customers confirm ownership through inbound WhatsApp and can opt out. Consent and both account and project allowances are required. Publishing the frontend does not configure or replenish those allowances.
 
-### Gmail prerequisites
-
-Enable Gmail API in Google Cloud. Configure Google Auth Platform branding, audience, authorized domains and test users. Create a Web OAuth client and register the exact deployed callback after implementation. Use Gmail read-only access for message extraction. This is a restricted scope. Public distribution requires Google's applicable verification and server-side handling may require an independent security assessment. Keep the OAuth client secret and refresh-token encryption key outside the browser.
+Gmail uses the existing Google web client with read-only access. Only opted-in accounts enter the background scan queue. Google consent-screen restrictions still apply to new connections. Keep OAuth secrets, grant encryption keys and provider credentials in Supabase.
 
 ## Brand assets
 

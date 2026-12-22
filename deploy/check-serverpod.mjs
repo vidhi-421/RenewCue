@@ -16,6 +16,12 @@ try {
     const button = name => page.getByRole('button', { name, exact: true })
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
     await page.locator('.rc-home').waitFor()
+    const palette = await page.locator('.rc-dashboard').evaluate(element => {
+      const style = getComputedStyle(element)
+      return [style.backgroundColor, style.getPropertyValue('--dashboard-panel').trim(),
+        style.getPropertyValue('--color-primary').trim()]
+    })
+    assert.deepEqual(palette, ['rgb(240, 240, 238)', '#e0e0dd', '#292929'])
     assert.ok(await fits())
     for (const n of [7, 90, 365, 30]) {
       const period = button(n + 'd')
@@ -42,6 +48,7 @@ try {
       await page.locator('main').waitFor()
       assert.ok(await fits(), name + ' overflow')
     }
+    await button('Sign in to connect Gmail').waitFor()
     await button('Sign in to connect WhatsApp').click()
     await page.locator('input[type=email]').first().waitFor()
     assert.deepEqual(errors, [])
